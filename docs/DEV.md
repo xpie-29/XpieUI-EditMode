@@ -493,6 +493,16 @@ Source: `Blizzard_EditMode/Shared/EditModeSettingDisplayInfo.lua`; the row order
 
 ## Decisions for Xpie
 
+**Decided (Xpie, 2026-12-22), recorded in DESIGN §7.4–7.8:**
+- **2:** build with the safeguards, but run the four taint tests first.
+- **3:** option (a).
+- **4:** typed X/Y is measured from the screen's top-left, and the readout names the current anchor.
+- **5:** no hook. The resets stay separate: Blizzard's button resets position, and our "Restore default" resets strata and level.
+- **6:** our rows are disabled on presets.
+- **7:** name key with a character prefix, following rename, delete and copy.
+
+The rest are findings to act on in their steps.
+
 1. **Dialog rows: feasible without taint, with precautions (§1).** HANDOFF §7's stop condition is not triggered.
    - The rows are one container of ours, parented to the dialog, with no Blizzard layout keys and no Blizzard row templates.
    - They are driven by `hooksecurefunc` on `AttachToSystemFrame`/`UpdateDialog` plus `OnHide`.
