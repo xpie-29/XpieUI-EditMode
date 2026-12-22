@@ -1,0 +1,93 @@
+# XpieUI: Edit Mode (Retail) — Design v0.2
+
+**Status:** v0.2, 2026-12-22 (Xpie's review: open questions settled) · **Owner:** Xpie · **For:** planning now, Claude Code later
+**Addon:** folder `XpieUI-EditMode`, title "XpieUI: Edit Mode", `## Dependencies: XpieUI-Core`
+**Handoff:** `docs/HANDOFF.md` (how to build it). **Still to come:** Xpie's in-game inventory of every Edit Mode frame (§6). The per-frame extras in §4 grow from it.
+
+## 1. Purpose
+
+Build a pixel-perfect layout using **only the game's own UI**, by enhancing Blizzard's Edit Mode instead of replacing it. Someone who cares about the details gets:
+- exact placement, no more relying on snapping and drag-and-drop;
+- a strata (layer) setting on every frame;
+- size ranges smaller or larger than Blizzard allows, where it matters;
+- a few missing switches (chat buttons, chat clamping, …).
+
+## 2. Scope rules (Xpie)
+
+- **Only what Blizzard's Edit Mode can already move.** No new frames, and family addons' own frames are not registered with Edit Mode (not now).
+- **Minimal changes.** The extras appear as a few rows inside Edit Mode's own settings dialog for the selected frame, built from Blizzard's controls. Everything else stays native.
+- **The family rules apply:** looks like Blizzard made it, no outside libraries, beside rather than over.
+- Personal use first. Publish later if it turns out well.
+
+## 3. For every Edit Mode frame
+
+| Feature | Detail |
+|---|---|
+| **X / Y readout and entry** | Shows the selected frame's offset from its anchor **in screen pixels** (§7). Type an exact X or Y and press Enter. Converted to Edit Mode's own units when saved. |
+| **Nudge** | Arrow buttons and arrow keys while a frame is selected: 1 px, or 10 px with Shift. |
+| **Center** | Center horizontally, vertically or both. |
+| **Strata** | A dropdown on **every** frame (Xpie: all frames; users fix any overlaps themselves): BACKGROUND, LOW, MEDIUM, HIGH, DIALOG and "Default" (Blizzard's own) (§7). Also a frame level number. A "Restore default" button. |
+| **Reset** | Back to the layout's default position (Blizzard's), and strata to Default. |
+
+**How it saves:**
+- Position moves go through **Edit Mode's own position-change and save path**, so they live in the player's Edit Mode layouts. Nothing parallel.
+- Edit Mode doesn't save strata or our extra settings. Those are stored **per Edit Mode layout** in `XpieUI_EditModeDB.layouts[layoutName][systemKey]`. They're re-applied on login, on layout change (`EDIT_MODE_LAYOUTS_UPDATED`), and after Edit Mode closes.
+- **Combat:** protected frames (action bars and others) can't change strata or position in combat. Changes wait in Core's `RunOutOfCombat` queue, and the panel says "Applies after combat".
+
+## 4. Per-frame extras known so far
+
+| Frame | Extra | Notes / to verify in game |
+|---|---|---|
+| **Action Bar 1** | **Its art behind every other action bar's art** (as XpieUI-Forever does). | Check in retail: does Action Bar 1 still have its own art (end caps, the bar's border art) when "Hide Bar Art" is off, and can it overlap the other bars? If it does, the option is a checkbox that drops that art's draw layer or strata below the other bars'. |
+| **Chat Frame** | **Show / hide the buttons around the chat panel**, each separately: the chat menu button, channel button, social / quick-join button, voice and text-to-speech buttons, and the button column beside the chat. | Hiding them is visual only; the slash commands and keybinds keep working. Verify the button frame names in the 12.1.7 source. |
+| **Chat Frame** | **Unclamp from the screen** so it can sit partly off screen, allowed **only while its buttons are hidden** (Xpie). | The chat frame is clamped by the game with insets; unclamping sets it unclamped with zero insets. If the buttons are turned back on, clamp again. |
+| **Objective Tracker** | **An overall scale**, and a **text size below Blizzard's minimum**. | Edit Mode already has height (and text size). Confirm in game which settings exist and their ranges. |
+| **Any size slider** | **Wider ranges**: smaller and larger than Blizzard allows, where Xpie asks for it per frame. | Edit Mode may reject or clamp out-of-range values when it loads a layout. So the extended value is stored by us and applied on top of Blizzard's: Blizzard's slider stays at its limit, and our row holds the rest. |
+
+## 5. Building it in steps
+
+1. **Extra rows** inside Edit Mode's settings dialog for the selected frame, shown and hidden with it. X/Y readout only.
+2. **Placement:** typed X/Y, nudge, center, reset, through Edit Mode's save path.
+3. **Strata and level** on every frame, saved per layout, combat-safe.
+4. **Chat:** button toggles and unclamping.
+5. **Action Bar 1 art order**, if it applies in retail.
+6. **Extended ranges and extra settings,** frame by frame from the inventory (§6).
+
+Each step is one branch and pull request. Test each one in game with a second Edit Mode layout, to prove the per-layout saving works.
+
+## 6. Inventory sheet (for Xpie's pass through Edit Mode)
+
+For each frame Edit Mode lets you select, note what's missing. Blank rows are fine; only list frames where you want something.
+
+| Edit Mode frame | Blizzard's settings today (and ranges) | Want smaller / larger? | Missing setting I want | Strata default OK? |
+|---|---|---|---|---|
+| Action Bar 1 | | | | |
+| Action Bars 2–8 | | | | |
+| Stance Bar / Pet Bar / Possess Bar | | | | |
+| Extra Action & Zone Ability | | | | |
+| Player Frame | | | | |
+| Target Frame / Target of Target | | | | |
+| Focus Frame | | | | |
+| Party Frames / Raid Frames | | | | |
+| Boss Frames / Arena Frames | | | | |
+| Cast Bar | | | | |
+| Minimap | | | | |
+| Objective Tracker | | | | |
+| Buff Frame / Debuff Frame | | | | |
+| Chat Frame | | | | |
+| Bags / Micro Menu | | | | |
+| Status bars (experience, reputation, honor) | | | | |
+| Encounter Bar / Talking Head / HUD Tooltip | | | | |
+| Loot Window / Vehicle Leave Button | | | | |
+| Cooldown Manager (essential, utility, buffs) | | | | |
+| Damage Meter | | | | |
+| Personal Resource Display | | | | |
+| *(anything else Edit Mode lists)* | | | | |
+
+The frame list is from memory; go by what Edit Mode actually shows in 12.1.x.
+
+## 7. Decisions (Xpie, 2026-12-22)
+
+1. **The strata dropdown offers BACKGROUND, LOW, MEDIUM, HIGH and DIALOG, plus Default.** FULLSCREEN and TOOLTIP are left out, so no frame can cover menus and tooltips.
+2. **X/Y are in screen pixels:** 1 = one pixel on the screen at the current UI scale. The addon converts to and from Edit Mode's own units when reading and saving. The tooltip on the boxes says "Screen pixels from the frame's anchor".
+3. **The extra controls sit inside Blizzard's settings dialog** for the selected frame, as extra rows at the bottom built from the dialog's own controls, so they look native. The dialog grows to fit. Frames whose dialog has no room add a "More" row that expands.
