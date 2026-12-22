@@ -1,0 +1,12 @@
+# Dev-only reference material (Blizzard's UI source clone; never shipped)
+references/
+
+# Packaging output
+.release/
+*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
