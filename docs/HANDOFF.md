@@ -63,8 +63,8 @@ Write what you find into `docs/DEV.md`, citing files and line numbers.
 |---|---|---|
 | 0. Scaffold | `scaffold` | Loads with Core, `/xui editmode` opens its page under XpieUI. Tests run on the harness. |
 | 1. Dialog rows | `dialog-rows` | Selecting any Edit Mode frame shows our rows at the bottom of its settings dialog, with an X/Y readout in screen pixels. The rows hide with the dialog. No taint errors with `/console taintLog 1`. |
-| 2. Placement | `placement` | Typed X/Y, nudge (1 px; Shift 10 px; arrow keys while selected), center X/Y/both, reset. Saved through Edit Mode, so it survives `/reload` and appears in that layout only. |
-| 3. Strata | `strata` | Strata dropdown (Default, BACKGROUND–DIALOG) and frame level on every frame. Saved per layout, re-applied on login and layout switch, waits until combat ends with a "Applies after combat" note, and "Restore default" works. |
+| 2. Placement | `placement` | First the four taint tests (DEV.md §2; stop and report if actions are blocked). Then typed X/Y (from the screen's top-left), nudge buttons (1 px; Shift-click 10 px; arrow keys stay Blizzard's), center X/Y/both, refused in combat. No reset of our own (DESIGN §7.7). Saved through Edit Mode, so it survives `/reload` and appears in that layout only. |
+| 3. Strata | `strata` | Strata dropdown (Default, BACKGROUND–DIALOG) and frame level on every frame. Saved per layout (DESIGN §7.8: name key, character prefix, following rename/delete/copy; disabled on presets), re-applied on login and layout switch, waits until combat ends with a "Applies after combat" note, and "Restore default" works. |
 | 4. Chat | `chat` | Each chat button can be shown or hidden. Unclamp works only while the buttons are hidden, and showing a button again re-clamps the frame. |
 | 5. Action Bar 1 art | `bar1-art` | Only if step 3's source check says it applies. Otherwise skip it and note why in DEV.md. |
 | 6. Extended ranges | later | Waits for Xpie's inventory (DESIGN §6). |

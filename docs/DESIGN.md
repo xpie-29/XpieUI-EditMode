@@ -23,15 +23,15 @@ Build a pixel-perfect layout using **only the game's own UI**, by enhancing Bliz
 
 | Feature | Detail |
 |---|---|
-| **X / Y readout and entry** | Shows the selected frame's offset from its anchor **in screen pixels** (§7). Type an exact X or Y and press Enter. Converted to Edit Mode's own units when saved. |
-| **Nudge** | Arrow buttons and arrow keys while a frame is selected: 1 px, or 10 px with Shift. |
+| **X / Y readout and entry** | Shows the selected frame's offset from its anchor **in screen pixels** (§7). Until a frame's first edit, the readout names its current anchor (e.g. the Player Frame). Typed X/Y is measured from the screen's top-left (§7.6). Type an exact X or Y and press Enter. Converted to Edit Mode's own units when saved. |
+| **Nudge** | Arrow buttons in our rows: 1 px, or 10 px with Shift-click. The arrow keys stay Blizzard's own nudge (§7.5). |
 | **Center** | Center horizontally, vertically or both. |
 | **Strata** | A dropdown on **every** frame (Xpie: all frames; users fix any overlaps themselves): BACKGROUND, LOW, MEDIUM, HIGH, DIALOG and "Default" (Blizzard's own) (§7). Also a frame level number. A "Restore default" button. |
-| **Reset** | Back to the layout's default position (Blizzard's), and strata to Default. |
+| **Reset** | No reset of our own (§7.7): Blizzard's "Reset To Default Position" resets position, and the strata row's "Restore default" resets strata and level. |
 
 **How it saves:**
 - Position moves go through **Edit Mode's own position-change and save path**, so they live in the player's Edit Mode layouts. Nothing parallel.
-- Edit Mode doesn't save strata or our extra settings. Those are stored **per Edit Mode layout** in `XpieUI_EditModeDB.layouts[layoutName][systemKey]`. They're re-applied on login, on layout change (`EDIT_MODE_LAYOUTS_UPDATED`), and after Edit Mode closes.
+- Edit Mode doesn't save strata or our extra settings. Those are stored **per Edit Mode layout** in `XpieUI_EditModeDB.layouts[layoutKey][systemKey]` (layout key: §7.8). They're re-applied on login, on layout change (`EDIT_MODE_LAYOUTS_UPDATED`), and after Edit Mode closes.
 - **Combat:** protected frames (action bars and others) can't change strata or position in combat. Changes wait in Core's `RunOutOfCombat` queue, and the panel says "Applies after combat".
 
 ## 4. Per-frame extras known so far
@@ -91,3 +91,14 @@ The frame list is from memory; go by what Edit Mode actually shows in 12.1.x.
 1. **The strata dropdown offers BACKGROUND, LOW, MEDIUM, HIGH and DIALOG, plus Default.** FULLSCREEN and TOOLTIP are left out, so no frame can cover menus and tooltips.
 2. **X/Y are in screen pixels:** 1 = one pixel on the screen at the current UI scale. The addon converts to and from Edit Mode's own units when reading and saving. The tooltip on the boxes says "Screen pixels from the frame's anchor".
 3. **The extra controls sit inside Blizzard's settings dialog** for the selected frame, as extra rows at the bottom built from the dialog's own controls, so they look native. The dialog grows to fit. Frames whose dialog has no room add a "More" row that expands.
+
+Settled after the 12.1.7 source check (`docs/DEV.md`, "Decisions for Xpie"), Xpie, 2026-12-22:
+
+4. **Moving frames accepts a taint risk, with safeguards, pending an in-game test.** Typed X/Y and nudge call Edit Mode's own move functions (as Blizzard's arrow keys do), which can leave tainted values that might block an action bar in the next fight. Moves are refused in combat ("Applies after combat") and we never write Edit Mode's saved data. Step 2 starts with the four in-game tests in DEV.md §2. If they show blocked actions, stop and report to Xpie before going further.
+5. **The arrow keys stay Blizzard's.** They nudge in the frame's own units (about 0.9–2 px). Pixel steps come from the arrow buttons in our rows (1 px, Shift-click 10 px). We never take over key handling.
+6. **Typed X/Y is measured from the screen's top-left**, which is what Edit Mode saves after any nudge or typed move (a few frames, such as Arena, use top-right or top middle). That re-pin happens on the first edit: snapped frames stop following their partner, and bars leave Blizzard's automatic stacking. Before then, the readout names the frame's current anchor.
+7. **No combined reset.** Blizzard's "Reset To Default Position" resets position only (unsaved until Save). The strata row's "Restore default" resets strata and level only.
+8. **Layouts:**
+   - **Keys:** our per-layout data is keyed by layout name. Character layouts get the character in front (`char:<Name-Realm>:<layout>`).
+   - **Following Blizzard:** we follow rename, delete and copy, so settings move, go away or duplicate with their layout. A rename made while this addon is disabled orphans that layout's settings.
+   - **Presets:** our strata and level rows are **disabled on preset layouts** (Modern, Classic, Gamepad), with a note to copy the layout first, as Blizzard does for its own settings there.

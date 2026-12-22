@@ -1,0 +1,13 @@
+## Interface: 120107
+## Title: XpieUI: Edit Mode
+## Notes: Pixel-exact placement, strata and a few extra settings inside Blizzard's Edit Mode.
+## Author: Xpie
+## Version: @project-version@
+## Dependencies: XpieUI-Core
+## SavedVariables: XpieUI_EditModeDB
+## X-XpieUI-MinAPI: 1
+
+Locales\Locales.lua
+Locales\enUS.lua
+Core.lua
+Options.lua

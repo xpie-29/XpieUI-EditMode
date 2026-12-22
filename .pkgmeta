@@ -1,0 +1,13 @@
+# BigWigs packager config. One zip with one addon folder.
+package-as: XpieUI-EditMode
+
+move-folders:
+  XpieUI-EditMode/XpieUI-EditMode: XpieUI-EditMode
+
+# Paths are working-copy paths from the repo root. Dotfiles are always excluded.
+ignore:
+  - docs
+  - tools
+  - tests
+  - references
+  - CLAUDE.md

@@ -1,0 +1,5 @@
+-- enUS is the base locale: keys are already English, so nothing to override.
+-- Other locales go in their own files, guarded like this:
+--   if GetLocale() ~= "deDE" then return end
+--   local L = select(2, ...).L
+--   L["Screen pixels from the frame's anchor"] = "..."
