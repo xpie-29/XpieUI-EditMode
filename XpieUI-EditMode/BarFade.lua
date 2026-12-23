@@ -114,6 +114,27 @@ function BarFade.Target(frame)
 	return faded
 end
 
+-- The minimap's icons (gathering nodes, objects, party, quest blips) are drawn by the game and ignore
+-- alpha; 12.1.7 has no blip alpha or texture call (MinimapFrameAPIDocumentation.lua). So once the minimap
+-- has faded, its inner Minimap frame is hidden, as Blizzard's own Toggle Minimap binding does
+-- (ToggleMinimap, Blizzard_Minimap/Mainline/Minimap.lua:154-167), and shown again as it fades in.
+-- Only a map we hid is ever shown again by us.
+local mapHiddenByUs = false
+
+local function UpdateMinimapIcons(frame, alpha, target)
+	if frame ~= MinimapCluster then return end
+	local map = frame.Minimap or Minimap
+	if not map then return end
+	local faded = target ~= nil and target < 1 and alpha <= target
+	if faded and map:IsShown() and not mapHiddenByUs then
+		mapHiddenByUs = true
+		map:Hide()
+	elseif not faded and mapHiddenByUs then
+		mapHiddenByUs = false
+		map:Show()
+	end
+end
+
 -- Bars we've faded: their current alpha, so turning it off puts 1 back (only on those).
 local current = {}
 local watched = {}
@@ -137,9 +158,12 @@ function BarFade.Step(elapsed)
 				local step = elapsed and (elapsed / BarFade.FADE_TIME) or 1
 				local nextAlpha = now < target and math.min(target, now + step) or math.max(target, now - step)
 				SetBarAlpha(bar, nextAlpha)
+				now = nextAlpha
 			end
+			UpdateMinimapIcons(bar, now, target)
 		else
 			watched[bar] = nil
+			UpdateMinimapIcons(bar, 1, nil)
 			if current[bar] then
 				current[bar] = nil
 				bar:SetAlpha(1)

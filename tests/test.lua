@@ -1101,9 +1101,40 @@ do
 		return f
 	end
 	local minimap = MakeOther("MinimapCluster", Enum.EditModeSystem.Minimap)
+	-- Its inner map: the game draws the icons on it, and they ignore alpha (in game).
+	minimap.Minimap = CreateFrame("Frame")
 	local tracker = MakeOther("ObjectiveTrackerFrame", Enum.EditModeSystem.ObjectiveTracker)
 	local micro = MakeOther("MicroMenuContainer", Enum.EditModeSystem.MicroMenu)
 	local bagsBar = MakeOther("BagsBar", Enum.EditModeSystem.Bags)
+	-- The minimap's icons: gone once it has faded, back as it fades in.
+	dialog:AttachToSystemFrame(minimap)
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(minimap.alpha == 0 and not minimap.Minimap:IsShown(), "minimap faded: its icons hidden with the inner map")
+	over = minimap
+	F.Step(F.FADE_TIME / 2)
+	check(minimap.Minimap:IsShown(), "fading in: icons back at once")
+	F.Step(F.FADE_TIME)
+	over = nil
+	F.Step(F.FADE_TIME / 2)
+	check(minimap.Minimap:IsShown(), "fading out: icons stay until it's faded")
+	F.Step(F.FADE_TIME)
+	check(not minimap.Minimap:IsShown(), "faded: hidden again")
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(minimap.Minimap:IsShown() and minimap.alpha == 1, "off: map and icons back")
+	-- Hidden by the player (Toggle Minimap binding): we never show it.
+	minimap.Minimap:Hide()
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	over = minimap
+	F.Step(nil)
+	check(not minimap.Minimap:IsShown(), "a map the player hid stays hidden")
+	over = nil
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	minimap.Minimap:Show()
+
 	for _, f in ipairs({ minimap, tracker, micro, bagsBar }) do
 		dialog:AttachToSystemFrame(f)
 		check(Row("Show on Mouseover"):IsShown(), f:GetName() .. ": the row")
