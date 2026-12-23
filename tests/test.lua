@@ -410,7 +410,7 @@ end
 
 -- Step 3: the action bars' strata and level, and the gryphons -----------------------------------
 _G.Enum = _G.Enum or {}
-Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3, ChatFrame = 6, MicroMenu = 15, Bags = 16 }
+Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3, ChatFrame = 6, MicroMenu = 15, Bags = 16, Minimap = 7, ObjectiveTracker = 12 }
 Enum.EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 }
 _G.UnitName = function() return "Xpie" end
 _G.GetNormalizedRealmName = function() return "Realm" end
@@ -1089,6 +1089,38 @@ do
 	check(bar.alpha == 1, "another layout: Blizzard's (full)")
 	manager:Switch(4)
 	check(math.abs(bar.alpha - 0.4) < 1e-9, "back: faded")
+	-- The minimap and the quest tracker: the same rows, mouseover only (no flyout or cursor).
+	local function MakeOther(name, system)
+		local f = CreateFrame("Frame", name)
+		f.system, f.systemIndex, f.alpha = system, false, 1
+		function f:SetAlpha(v) self.alpha = v end
+		function f:GetAlpha() return self.alpha end
+		function f:IsMouseOver() return self == over end
+		_G[name] = f
+		return f
+	end
+	local minimap = MakeOther("MinimapCluster", Enum.EditModeSystem.Minimap)
+	local tracker = MakeOther("ObjectiveTrackerFrame", Enum.EditModeSystem.ObjectiveTracker)
+	for _, f in ipairs({ minimap, tracker }) do
+		dialog:AttachToSystemFrame(f)
+		check(Row("Show on Mouseover"):IsShown(), f:GetName() .. ": the row")
+		F.checkbox.checked = true
+		F.checkbox.scripts.OnClick(F.checkbox)
+		check(f.alpha == 0, f:GetName() .. ": faded")
+		over = f
+		F.Step(nil)
+		check(f.alpha == 1, f:GetName() .. ": shown under the mouse")
+		over = nil
+		cursor = "spell"
+		F.Step(nil)
+		check(f.alpha == 0, f:GetName() .. ": a spell on the cursor doesn't show it")
+		cursor = nil
+		F.checkbox.checked = false
+		F.checkbox.scripts.OnClick(F.checkbox)
+		check(f.alpha == 1, f:GetName() .. ": off, shown")
+	end
+	_G.MinimapCluster, _G.ObjectiveTrackerFrame = nil, nil
+
 	-- Off: full again, and its opacity cleared with it.
 	dialog:AttachToSystemFrame(bar)
 	F.checkbox.checked = false

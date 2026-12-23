@@ -400,6 +400,12 @@ The formula above, using `P`, covers all of these.
 
 One hidden frame of ours polls every 0.05 s, and only while some bar uses it.
 
+**Also the minimap and the quest tracker:**
+- The minimap's system frame is `MinimapCluster` (`Blizzard_Minimap/Mainline/Minimap.xml:3`), and the tracker's is `ObjectiveTrackerFrame` (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTracker.xml:3`).
+- No Blizzard code sets either frame's own alpha. The tracker's Edit Mode Opacity runs `ObjectiveTrackerManager:SetOpacity` → `SetBackgroundAlpha`, which sets only `NineSlice` (`EditModeSystemTemplates.lua:2445-2447`; `Blizzard_ObjectiveTrackerContainer.lua:187-189`).
+- Alpha doesn't change size, so the tracker's `OnSizeChanged` and `MarkDirty` taint path (step 4d) isn't touched. The quest item buttons fade with their parent; only alpha changes, and that's allowed in combat.
+- **In game to verify:** whether the minimap's map picture itself fades with `MinimapCluster`'s alpha (part of it is drawn by the engine).
+
 **Step 4d (quest tracker width) is on hold for a taint question (2026-12-22):**
 - **The layout:** `ObjectiveTrackerFrame` and every module are a fixed 260 (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerContainer.xml:50`, `Blizzard_ObjectiveTrackerModule.xml:19, 80`). Modules anchor only on the left (`Blizzard_ObjectiveTrackerContainer.lua:100-108`), so the width has to be set on each of them too. Header art is a fixed-size atlas.
 - **The risk:** the container's `OnSizeChanged` calls `MarkDirty`. That writes `self.dirty` and schedules the whole tracker update with `RunNextFrame` (`Blizzard_SharedXML/MixinUtil.lua:339-352`). If `OnSizeChanged` runs inside our `SetWidth` call, that write and the scheduled update would be ours: tainted. The tracker update positions the protected `QuestObjectiveItemButtonTemplate` buttons (`Blizzard_ObjectiveTrackerShared.lua:29`), the classic quest-item "action blocked" taint.

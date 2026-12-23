@@ -1,8 +1,13 @@
--- Show on Mouseover for action bars (DESIGN.md §7.12b; build step 4e). Per layout and bar, in the
--- Strata-style entry: { mouseover = true, fadedOpacity = 0-100 }.
+-- Show on Mouseover for action bars, the minimap and the quest tracker (DESIGN.md §7.12b; build step 4e).
+-- Per layout and frame, in the Strata-style entry: { mouseover = true, fadedOpacity = 0-100 }.
 --
--- A bar with it faded to its Faded Opacity, and fully shown while the mouse is over it, while its spell
--- flyout is open, while something is on the cursor to place on a bar, and while Edit Mode is open.
+-- A frame with it faded to its Faded Opacity, and fully shown while the mouse is over it and while Edit
+-- Mode is open; a bar also while its spell flyout is open or something is on the cursor to place on it.
+--
+-- Minimap: the Edit Mode system frame MinimapCluster (Blizzard_Minimap/Mainline/Minimap.xml:3). Quest
+-- tracker: ObjectiveTrackerFrame (Blizzard_ObjectiveTracker.xml:3); Edit Mode's own Opacity setting only
+-- sets its background (ObjectiveTrackerContainerMixin:SetBackgroundAlpha, Container.lua:187-189), so
+-- the frame's alpha is ours here too. Nothing in Blizzard's code sets either frame's own alpha.
 --
 -- Taint: only SetAlpha on the bar. Alpha isn't one of the calls locked on protected frames in combat, no
 -- Blizzard script runs on it, and Blizzard never sets a bar's own alpha (only parts of its buttons:
@@ -18,6 +23,36 @@ local Strata = EM.Strata
 
 local BarFade = {}
 EM.BarFade = BarFade
+
+-- The other frames it applies to (besides action bars): system and global name.
+local OTHERS = {
+	{ system = "Minimap", frame = "MinimapCluster" },
+	{ system = "ObjectiveTracker", frame = "ObjectiveTrackerFrame" },
+}
+
+local function IsOther(frame)
+	local systems = Enum and Enum.EditModeSystem
+	if not frame or not systems then return false end
+	for _, other in ipairs(OTHERS) do
+		if systems[other.system] ~= nil and frame.system == systems[other.system] then return true end
+	end
+	return false
+end
+
+function BarFade.Applies(frame)
+	return Strata.IsBar(frame) or IsOther(frame)
+end
+
+-- Every frame it may apply to right now.
+function BarFade.Frames()
+	local frames = {}
+	for _, bar in ipairs(Strata.Bars()) do frames[#frames + 1] = bar end
+	for _, other in ipairs(OTHERS) do
+		local frame = _G[other.frame]
+		if IsOther(frame) then frames[#frames + 1] = frame end
+	end
+	return frames
+end
 
 BarFade.FADE_TIME = 0.2 -- seconds from faded to shown and back
 BarFade.CHECK_EVERY = 0.05
@@ -59,11 +94,14 @@ local function Dragging()
 	return kind ~= nil and PLACEABLE[kind] == true
 end
 
--- The alpha this bar wants right now: 1 (shown) or its faded opacity.
-function BarFade.Target(bar)
-	local on, faded = BarFade.Get(bar)
+-- The alpha this frame wants right now: 1 (shown) or its faded opacity.
+function BarFade.Target(frame)
+	local on, faded = BarFade.Get(frame)
 	if not on then return nil end
-	if EditModeOpen() or Dragging() or FlyoutOpen(bar) or (bar:IsVisible() and bar:IsMouseOver()) then
+	if EditModeOpen() or (frame:IsVisible() and frame:IsMouseOver()) then
+		return 1
+	end
+	if Strata.IsBar(frame) and (Dragging() or FlyoutOpen(frame)) then
 		return 1
 	end
 	return faded
@@ -118,8 +156,8 @@ BarFade.ticker = ticker
 -- Which bars to watch, from the active layout; snaps each straight to where it should be.
 function BarFade.ApplyAll()
 	if not EM.db then return end
-	for _, bar in ipairs(Strata.Bars()) do
-		if BarFade.Get(bar) or current[bar] then watched[bar] = true end
+	for _, frame in ipairs(BarFade.Frames()) do
+		if BarFade.Get(frame) or current[frame] then watched[frame] = true end
 	end
 	BarFade.Step(nil)
 	ticker:SetShown(next(watched) ~= nil)
@@ -150,8 +188,8 @@ end
 
 Dialog:AddRow({
 	label = L["Show on Mouseover"],
-	tooltip = L["Faded until the mouse is over the bar."],
-	shown = Strata.IsBar,
+	tooltip = L["Faded until the mouse is over it."],
+	shown = BarFade.Applies,
 	blocked = function()
 		local _, isPreset = Strata.Active()
 		return isPreset and L["Copy this layout to change these settings."] or nil
@@ -173,8 +211,8 @@ Dialog:AddRow({
 
 Dialog:AddRow({
 	label = L["Faded Opacity"],
-	tooltip = L["How visible the bar stays while faded: 0 to 100."],
-	shown = function(frame) return Strata.IsBar(frame) and (BarFade.Get(frame)) end,
+	tooltip = L["How visible it stays while faded: 0 to 100."],
+	shown = function(frame) return BarFade.Applies(frame) and (BarFade.Get(frame)) end,
 	build = function(row)
 		BarFade.opacityBox = Dialog.AddBox(row, row.Label, nil, function(value)
 			Change("fadedOpacity", BarFade.CleanOpacity(value))
