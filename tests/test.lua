@@ -410,7 +410,7 @@ end
 
 -- Step 3: the action bars' strata and level, and the gryphons -----------------------------------
 _G.Enum = _G.Enum or {}
-Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3 }
+Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3, ChatFrame = 6 }
 Enum.EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 }
 _G.UnitName = function() return "Xpie" end
 _G.GetNormalizedRealmName = function() return "Realm" end
@@ -706,6 +706,98 @@ do
 	H.combat = false
 	H.Event("PLAYER_REGEN_ENABLED")
 	check(button.normal == "UI-HUD-ActionBar-IconFrame-AddRow" and not ours:IsShown(), "turned off after combat: Blizzard's look")
+	dialog:Hide()
+	_G.EditModeManagerFrame = nil
+end
+
+-- Step 4: the chat frame's buttons and clamp ------------------------------------------------------
+do
+	NewEditMode()
+	Load()
+	-- Stand-ins for Blizzard's chat buttons (DEV.md §5). The harness's Show doesn't run OnShow hooks:
+	-- these do, as in game. voice: a PropertyButton that decides for itself (UpdateVisibleState).
+	local names = { "ChatFrameMenuButton", "ChatFrameChannelButton", "QuickJoinToastButton",
+		"ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton", "TextToSpeechButtonFrame",
+		"ChatFrame1ButtonFrame" }
+	for _, name in ipairs(names) do
+		local f = CreateFrame("Frame", name)
+		local hide = f.Hide
+		function f:Show()
+			self.shown = true
+			if self.hooks.OnShow then self.hooks.OnShow(self) end
+		end
+		f.Hide = hide
+		f.UpdateVisibleState = false -- only the PropertyButtons have it (set below)
+		_G[name] = f
+	end
+	local voiceOn = false
+	function ChatFrameToggleVoiceDeafenButton:UpdateVisibleState() self:SetShown(voiceOn) end
+	ChatFrameToggleVoiceDeafenButton:Hide()
+	local chat = CreateFrame("Frame", "ChatFrame1")
+	chat.system, chat.clamped = Enum.EditModeSystem.ChatFrame, true
+	function chat:SetClampedToScreen(v) self.clamped = v end
+	function chat:IsClampedToScreen() return self.clamped end
+	_G.ChatFrame1 = chat
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	H.Event("PLAYER_ENTERING_WORLD")
+	local D, C = H.EM.Dialog, H.EM.Chat
+	C.unclampCheck.SetEnabled = function(self, on) self.enabled = on end
+	C.unclampCheck.IsEnabled = function(self) return self.enabled end
+	local function Row(label)
+		for _, row in ipairs(D.rows) do if row.spec.label == label then return row end end
+	end
+	local function Click(label, on)
+		local box = rawget(Row(label), "check") or C.unclampCheck
+		box.checked = on
+		box.scripts.OnClick(box)
+	end
+
+	check(ChatFrameMenuButton:IsShown() and chat.clamped, "nothing changed until asked")
+	dialog:AttachToSystemFrame(bars[2])
+	check(not Row("Hide Chat Menu Button"):IsShown(), "chat rows only on the chat frame")
+	dialog:AttachToSystemFrame(chat)
+	check(Row("Hide Chat Menu Button"):IsShown() and Row("Allow Off Screen"):IsShown(), "on the chat frame: the rows")
+	check(not Row("Show Bar Art"):IsShown(), "and not the bar rows")
+	check(not C.unclampCheck:IsEnabled(), "off screen: not while a button shows")
+
+	Click("Hide Chat Menu Button", true)
+	check(not ChatFrameMenuButton:IsShown() and XpieUI_EditModeDB.chat.hide.menu, "the menu button hidden, saved")
+	ChatFrameMenuButton:Show()
+	check(not ChatFrameMenuButton:IsShown(), "Blizzard showing it again: hidden again")
+	check(C.SetUnclamped(true) == false and chat.clamped, "can't go off screen with buttons showing")
+
+	Click("Hide Voice Chat Buttons", true)
+	voiceOn = true
+	ChatFrameToggleVoiceDeafenButton:UpdateVisibleState() -- logging in to voice chat
+	check(not ChatFrameToggleVoiceDeafenButton:IsShown() and not ChatFrameToggleVoiceMuteButton:IsShown(),
+		"voice buttons stay hidden when voice chat comes on")
+	for _, label in ipairs({ "Hide Channels Button", "Hide Social Button", "Hide Text to Speech Button", "Hide Button Column" }) do
+		Click(label, true)
+	end
+	check(not ChatFrame1ButtonFrame:IsShown() and not TextToSpeechButtonFrame:IsShown(), "every button hidden")
+	check(C.unclampCheck:IsEnabled(), "now it may go off screen")
+	Click("Allow Off Screen", true)
+	check(not chat.clamped and XpieUI_EditModeDB.chat.unclamped, "unclamped, saved")
+
+	-- After a /reload: put back from the saved data.
+	chat.clamped = true
+	ChatFrameMenuButton.shown = true
+	H.Event("PLAYER_ENTERING_WORLD")
+	check(not chat.clamped and not ChatFrameMenuButton:IsShown(), "after a reload: still hidden and off screen")
+
+	-- A button shown again: the chat comes back on screen.
+	Click("Hide Voice Chat Buttons", false)
+	check(ChatFrameToggleVoiceDeafenButton:IsShown(), "voice back by Blizzard's own rule (voice chat is on)")
+	check(chat.clamped and XpieUI_EditModeDB.chat.unclamped == false, "a button back: clamped again")
+	voiceOn = false
+	Click("Hide Voice Chat Buttons", true)
+	Click("Hide Voice Chat Buttons", false)
+	check(not ChatFrameToggleVoiceDeafenButton:IsShown(), "voice not forced on when voice chat is off")
+	Click("Hide Chat Menu Button", false)
+	check(ChatFrameMenuButton:IsShown(), "the menu button back")
+	check(not C.unclampCheck:IsEnabled(), "off screen off again while buttons show")
 	dialog:Hide()
 	_G.EditModeManagerFrame = nil
 end
