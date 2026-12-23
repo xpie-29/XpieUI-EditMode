@@ -322,8 +322,10 @@ EM:On("DIALOG_READY", Strata.Init)
 EM:On("ADDON_LOADED", function(_, name)
 	if name == "Blizzard_EditMode" then Strata.Init() end
 end)
+-- One handler per game event (Core's Addon lib), so other files hear it as the ENTERING_WORLD message.
 function EM:PLAYER_ENTERING_WORLD()
 	Strata.Init()
+	EM:Fire("ENTERING_WORLD")
 end
 EM:RegisterEvent("PLAYER_ENTERING_WORLD")
 

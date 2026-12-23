@@ -373,6 +373,13 @@ The formula above, using `P`, covers all of these.
 - To unclamp, call `ChatFrame1:SetClampedToScreen(false)`. Insets don't matter while unclamped, but for safety re-assert after `hooksecurefunc(ChatFrame1, "UpdateClampOffsets", …)`.
 - To re-clamp, call `SetClampedToScreen(true)` followed by `ChatFrame1:UpdateClampOffsets()`.
 
+**As built (step 4, `chat`):** `Chat.lua`. Account-wide, saved in `chat.hide[key]` / `chat.unclamped` (Core.lua's defaults).
+- **Rows:** checkbox rows in the Chat Frame's own Edit Mode dialog (Xpie, 2026-12-22): six "Hide …" rows (the voice row covers Deafen and Mute; the column row is `ChatFrame1ButtonFrame`, which also holds the menu and channel buttons) and "Allow Off Screen", which is off until every button is hidden.
+- **Hiding:** `HookScript("OnShow")` hides again any frame we hid. Only frames we hid are ever shown again by us.
+- **Showing one again:** for the PropertyButtons (Channel, Deafen, Mute) we call Blizzard's `UpdateVisibleState()`, so voice buttons only come back when voice chat is on. It runs `SetShown(query())` on a frame that isn't protected and that no secure code reads (`PropertyBindingMixin.lua:107-124`). That's the one Blizzard mixin call here, judged safe on those grounds. The other frames get `Show()`. `TextToSpeechButtonFrame` is an always-shown `ContainedAlertFrame` container (`TextToSpeech.xml:3`); its button inside decides its own visibility.
+- **Clamp:** `SetClampedToScreen(false)` only while every button is hidden and "Allow Off Screen" is on. Showing any button clears the setting and clamps again. No Lua in the Edit Mode or chat folders calls `SetClampedToScreen` (grep, 12.1.7), so nothing has to re-assert it. Re-applied at login and every loading screen (the `ENTERING_WORLD` message Strata.lua fires), and when Blizzard_QuickJoin / ChatFrame / VoiceToggleButton load.
+- **In game to verify:** a chat frame saved partly off screen. Does it land there after `/reload`, or does the clamp at load pull it in before we unclamp?
+
 ---
 
 ## 6. Action Bar 1 art (retail)
