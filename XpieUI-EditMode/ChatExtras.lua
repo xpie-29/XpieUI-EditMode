@@ -112,9 +112,13 @@ end
 
 -- Edit box at the top --------------------------------------------------------------------------------
 
--- Where the edit box goes: below the window, as Blizzard has it (FloatingChatFrame.xml:557-562), or
--- above the window's tabs (about 32 tall, FloatingChatFrame.lua:1774). Tuned in game.
-Extras.EDIT_BOX_TOP_Y = 30
+-- Where the edit box goes: below the window, as Blizzard has it (FloatingChatFrame.xml:557-562), or over
+-- the window's tabs (Xpie, in game). The tabs sit on the Background's top edge, 3 above the window
+-- (FloatingChatFrame.xml:6-11; FloatingChatFrame.lua:1774), so the box's bottom goes there, mirroring
+-- the 2 it hangs below the window. It covers the tabs only while typing: Blizzard raises it to DIALOG
+-- strata then and drops it to LOW after (ChatFrameEditBox.xml:3; ChatFrameEditBox.lua:574), and the
+-- tabs are MEDIUM (FloatingChatFrame.xml:324).
+Extras.EDIT_BOX_TOP_Y = 2
 
 function Extras.IsEditBoxTop()
 	return EM.db ~= nil and EM.db.chat.editBoxTop == true
