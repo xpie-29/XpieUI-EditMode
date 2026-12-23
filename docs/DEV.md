@@ -551,6 +551,41 @@ Source: `Blizzard_EditMode/Shared/EditModeSettingDisplayInfo.lua`; the row order
 
 ---
 
+## 9. Layout export and import (DESIGN §8.16, the layout library)
+
+Checked 2026-12-22 against the same 12.1.7 clone. Paths as above.
+
+### The C API (`Blizzard_APIDocumentationGenerated/EditModeManagerDocumentation.lua`)
+- `C_EditMode.ConvertLayoutInfoToString(layoutInfo) → string` (`:10-24`) and `ConvertStringToLayoutInfo(string) → layoutInfo` (`:25-40`, `MayReturnNothing`). Both are `SecretArguments = "AllowedWhenUntainted"`, which only matters for secret values; a layout has none. Neither has `HasRestrictions`.
+- `GetLayouts` (`:59-67`), `SaveLayouts(saveInfo)` (`:109-118`), `SetActiveLayout` (`:130-138`), `OnLayoutAdded(index, activate, isImported)` (`:87-98`), `OnLayoutDeleted` (`:99-108`), `IsValidLayoutName(name)` (`:68-82`). The write calls are what Blizzard's manager uses after it has changed its own `layoutInfo`; an addon calling them would hand Edit Mode a layout list it built itself.
+- `CopyToClipboard` is `HasRestrictions = true` (`Blizzard_APIDocumentationGenerated/OsDocumentation.lua:10-25`), so we don't count on it: the player copies with Ctrl+C.
+- Blizzard's own **Copy to Clipboard** is `CopyToClipboard(C_EditMode.ConvertLayoutInfoToString(GetActiveLayoutInfo()))` (`Blizzard_EditMode/Shared/EditModeManager.lua:1618-1622`), reached from the Layout dropdown's Share submenu (`:1461-1465`). The layout-link import (`EditModeImportLayoutLinkDialog`) is commented out in this build (`EditModeDialogs.lua:362-406`).
+
+### Blizzard's import, step by step
+1. The Layout dropdown's **Import** entry (`EditModeManager.lua:1453-1459`, off when every slot is full) calls `ShowImportLayoutDialog` → `ClearSelectedSystem` and `EditModeImportLayoutDialog:ShowImportLayoutDialog()` (`:1681-1684`) → `SetMode("importLayout")` (`EditModeDialogs.lua:306-308`, `:85-91`).
+2. `SetupControlsForMode` clears the layout info, both edit boxes and the Character Specific box (`EditModeDialogs.lua:310-335`). The name is never taken from the string ("we don't trust external text", `:319`).
+3. Typing or pasting runs `OnImportTextChanged` → `ProcessImportText` → `SetLayoutInfo(C_EditMode.ConvertStringToLayoutInfo(text))` (`:337-360`). The paste box is an `InputScrollFrameTemplate` with **maxLetters 3000** (`EditModeDialogs.xml:96-105`).
+4. Accept is enabled by `CanImportFromDialog` (`EditModeManager.lua:1324-1334`): `CanCreateNewLayoutFromDialog` (`:1303-1318`: the 5-per-type limit, `EMConstantsDoc:1061`) and `ValidateLayoutNameFromDialog` (`:1282-1301`: unique among the layouts this character sees, not empty, `IsValidLayoutName`).
+5. `OnAccept` → `RunLayoutDialogCallback(self, "onAcceptCallback")` (`EditModeDialogs.lua:123-135`). The callback is `self.ImportLayoutFromDialog` captured in the mode data at `OnLoad` (`EditModeManager.lua:1236-1249`), so hooking the frame's `ImportLayoutFromDialog` would never run; `ImportLayoutFromDialog` calls `self:ImportLayout(layoutInfo, layoutType, name)` (`:1266-1268`), a method lookup on the frame, which a frame hook does catch.
+6. `ImportLayout` → `MakeNewLayout(info, type, name, true)` (`:1642-1645`, `:1567-1589`): `RevertAllChanges`, sets the info's name and type, inserts it after the last layout of its type, `SaveLayouts` (`:1655-1660`), `C_EditMode.OnLayoutAdded(index, activate, true)`. It does nothing for an empty or invalid name.
+- **There is no import into an existing slot.** Import always makes a new layout; to reuse a slot the player deletes or renames a layout with Blizzard's own menu.
+
+### What an addon can do without taint
+- **Reading (safe):** `EditModeManagerFrame:GetActiveLayoutInfo()` is a getter (`EditModeManager.lua:1527-1533`), `HasActiveChanges()` is a getter (`:295-297`), and `ConvertLayoutInfoToString` reads the table it is given. Nothing of Blizzard's is written.
+- **Writing, option (b): call `ImportLayout`, `MakeNewLayout` or `C_EditMode.SaveLayouts` ourselves.** Rejected. Everything after it runs as ours: `RevertAllChanges` → `UpdateLayoutInfo` re-applies every system (protected action bars included) and leaves `layoutInfo`, `hasActiveChanges` and the systems' tables written by our code, the lingering-taint case of §2.
+- **Writing, option (a): open Blizzard's Import dialog and fill its box from our code.** Also rejected. `ShowImportLayoutDialog` and `SetText` run its handlers as ours, so `dialogModeData`, `importText` and `layoutInfo` on the dialog would be written by our code (`EditModeDialogs.lua:85-91, 337-360`). The player's later click on Import reads those fields, and the import (step 6) would run tainted, as in (b).
+- **Writing, what we do:** the player opens Import from Blizzard's own menu and pastes the string themselves. Every step above then runs from the player's own input, with no value of ours in it. Our only part is a `hooksecurefunc(EditModeManagerFrame, "ImportLayout", fn)` post-hook, which runs after Blizzard's import is done and doesn't taint it. In it we read the pasted text (`EditModeImportLayoutDialog.ImportBox.EditBox:GetText()`, a plain read; the dialog is hidden only after the callback, `EditModeDialogs.lua:130-135`) to know which library entry was imported.
+
+**As built (§8.16 layout library, branch `layout-library`):** `Library.lua`, with its controls in a "Saved Layouts" section on our Options > AddOns page (Options.lua). Edit Mode's main window has no room (a ResizeLayoutFrame with full-width rows, `EditModeManager.xml:4`), so this is the same choice Xpie made for the fade-while-dragging setting.
+- **The page** (Core's `Settings` lib, native controls only): a **Saved Layout** dropdown (its choices are read each time it opens), then buttons **Save Current Layout**, **Load Saved Layout**, **Rename Saved Layout** and **Delete Saved Layout**.
+- **Our dialog** for naming, deleting and copying is built like Edit Mode's layout dialogs (`EditModeDialogs.xml:28-63`): `DialogBorderTemplate`, a 260×32 `InputBoxTemplate`, two 130×22 `UIPanelButtonTemplate` buttons, DIALOG strata (above `SettingsPanel`, HIGH, `Blizzard_SettingsPanel.xml:4`). No StaticPopup, so Blizzard's shared popup frames are never written by us. Its state is kept in our own table, never on the frame.
+- **Save** stores `{ name, layout = ConvertLayoutInfoToString(active), extras = CopyTable(db.layouts[active key]) }` in `XpieUI_EditModeDB.library` (account-wide). It is refused with Blizzard's own `HUD_EDIT_MODE_UNSAVED_CHANGES` while Edit Mode has unsaved changes, as Blizzard refuses New Layout then (`EditModeLayoutManagerUtil.lua:10-20`). Names must be non-empty and unique in the library (Blizzard's `HUD_EDIT_MODE_ERROR_*` strings). A preset saves with no extras.
+- **Load** shows the entry's string selected in a read-only box, with how to paste it into Edit Mode's Import. The post-hook on `ImportLayout` matches the pasted text (trimmed) against the library, preferring the entry last opened with Load. It checks that Blizzard really made the layout, then puts a copy of the entry's extras under the new layout's key (`Strata.LayoutKey`, so `char:<Name-Realm>:<name>` for a Character Specific import on the current character). An entry with no extras clears any stale data under that key. Then `Strata.ApplyAll` applies it (and fires `LAYOUT_APPLIED` for the other files). A string pasted from anywhere else is left alone.
+- **Limits:** loading is a copy-and-paste by the player, not one click; it always makes a new layout, so a full set of 5 needs a delete first; Blizzard's paste box takes 3000 characters, the same limit as its own Copy to Clipboard. Extras follow only an import made through Blizzard's Import dialog.
+- **Check in game:** `/console taintLog 1`, save from one character, load on another (Character Specific ticked and not), check strata and mouseover come back, then enter combat and read the taint log.
+
+---
+
 ## Decisions for Xpie
 
 **Decided (Xpie, 2026-12-22), recorded in DESIGN §7.4–7.8:**

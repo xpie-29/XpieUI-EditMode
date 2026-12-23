@@ -73,6 +73,7 @@ Write what you find into `docs/DEV.md`, citing files and line numbers.
 | 4d. Quest tracker width | — | Dropped (DESIGN §7.12b): taint risk to the quest item buttons. |
 | 4e. Bar mouseover | `bar-mouseover` | DESIGN §7.12b. |
 | 6b. Padding 0 | — | Dropped (DESIGN §7.11): it needs writes to fields the secure bar layout reads. |
+| 8.16 Layout library | `layout-library` | DESIGN §8.16 (DEV.md §9). Built; waiting for the in-game test. |
 | 6. Extended ranges | later | The rest waits for Xpie's inventory (DESIGN §6). |
 
 **Every pull request:** screenshots in game, plus notes on whether a `/reload` or a full restart is needed. Test with **two Edit Mode layouts** to prove per-layout saving.

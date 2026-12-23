@@ -1198,6 +1198,223 @@ do
 	_G.GetCursorInfo = nil
 end
 
+-- Step 8.16: the layout library (DESIGN §8.16) -----------------------------------------------------
+-- Blizzard's export is faked as a string naming the layout; Blizzard's Import dialog as its edit box
+-- (EditModeDialogs.xml:96-105); ImportLayout as MakeNewLayout (EditModeManager.lua:1567-1589, 1642-1645):
+-- it refuses an empty name, adds the layout, makes it active, and the layouts reload.
+do
+	local VAR = "XPIEUI_EDITMODE_LIBRARY_LAYOUT"
+	local importDialog, f
+	-- A login (or /reload) as `name`, with fresh Edit Mode stand-ins.
+	local function Login(name)
+		_G.UnitName = function() return name end
+		_G.EditModeManagerFrame = nil -- Blizzard_EditMode arrives after us (ADDON_LOADED below)
+		NewEditMode()
+		-- Show on Mouseover is among the settings carried (BarFade.lua asks the bar).
+		for _, bar in pairs(bars) do bar.IsMouseOver = function() return false end end
+		Load()
+		_G.C_EditMode = { ConvertLayoutInfoToString = function(info)
+			return ("EXPORT[%s/%d]"):format(info.layoutName, info.layoutType)
+		end }
+		function manager:HasActiveChanges() return self.hasActiveChanges == true end
+		function manager:ImportLayout(info, layoutType, layoutName)
+			if layoutName == "" then return end
+			info.layoutName, info.layoutType = layoutName, layoutType
+			table.insert(self.layoutInfo.layouts, info)
+			self:Switch(#self.layoutInfo.layouts)
+		end
+		importDialog = CreateFrame("Frame", "EditModeImportLayoutDialog")
+		importDialog.ImportBox = CreateFrame("Frame", nil, importDialog)
+		importDialog.ImportBox.EditBox = { GetText = function(self) return self.text end }
+		_G.EditModeManagerFrame = manager
+		dialog = MakeEditModeDialog()
+		H.Event("ADDON_LOADED", "Blizzard_EditMode")
+		H.Event("PLAYER_ENTERING_WORLD")
+		f = nil
+	end
+	-- The player pastes `text` into Blizzard's Import dialog and imports it as `layoutName`.
+	local function Import(text, layoutType, layoutName)
+		importDialog.ImportBox.EditBox.text = text
+		manager:ImportLayout({ systems = {} }, layoutType, layoutName)
+	end
+	local LB
+	-- Our dialog, with the parts the harness's frames don't keep (text, enabled).
+	local function Dialog(mode, name)
+		if mode then
+			H.settingsButtons[mode](nil)
+		end
+		f = LB.dialog
+		if not rawget(f.box, "tracked") then
+			f.box.tracked = true
+			f.box.GetText = function(self) return self.buttonText end
+			f.accept.SetEnabled = function(self, on) self.enabled = on end
+			f.note.SetTextColor = function(self, r) self.red = r == 1 and true or false end
+			LB.UpdateDialog()
+		end
+		return f
+	end
+	local function TypeName(text)
+		f.box:SetText(text)
+		f.box.scripts.OnTextChanged(f.box, true)
+	end
+	local function Accept() f.accept.scripts.OnClick(f.accept) end
+	local function Pick(name) H.settings[VAR].set(name) end
+	local function Entry(name)
+		for _, e in ipairs(XpieUI_EditModeDB.library) do if e.name == name then return e end end
+	end
+
+	XpieUI_EditModeDB.library = nil
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end
+	Login("Xpie")
+	LB = H.EM.Library
+	check(LB and LB.ready, "hooked Blizzard's ImportLayout")
+	check(type(XpieUI_EditModeDB.library) == "table" and #XpieUI_EditModeDB.library == 0, "the library starts empty")
+	local choices = H.settingsChoices[VAR]()
+	check(#choices == 1 and choices[1].value == "" and choices[1].label == "None", "the dropdown says None")
+	for _, label in ipairs({ "Save Current Layout", "Load Saved Layout", "Rename Saved Layout", "Delete Saved Layout" }) do
+		check(H.settingsButtons[label] ~= nil, "a button on our page: " .. label)
+	end
+	-- The buttons by mode, for Dialog(mode).
+	H.settingsButtons.save = H.settingsButtons["Save Current Layout"]
+	H.settingsButtons.load = H.settingsButtons["Load Saved Layout"]
+	H.settingsButtons.rename = H.settingsButtons["Rename Saved Layout"]
+	H.settingsButtons.delete = H.settingsButtons["Delete Saved Layout"]
+
+	-- Our settings in the account layout "Mine" (active): strata and mouseover on Action Bar 2.
+	H.EM.Strata.Set(bars[2], "strata", "HIGH")
+	XpieUI_EditModeDB.layouts.Mine["0:2"].mouseover = true
+
+	-- Save: named after the layout to start with; Blizzard's string and our settings are kept.
+	Dialog("save")
+	check(f:IsShown() and LB.state.mode == "save" and f.box:GetText() == "Mine", "Save opens our dialog, named after the layout")
+	check(f.accept.enabled, "a new name can be saved")
+	TypeName("Raid")
+	Accept()
+	local raid = Entry("Raid")
+	check(raid and raid.layout == "EXPORT[Mine/1]", "saved with Blizzard's export string")
+	check(raid.extras["0:2"].strata == "HIGH" and raid.extras["0:2"].mouseover == true, "and our settings for that layout")
+	XpieUI_EditModeDB.layouts.Mine["0:2"].strata = "LOW"
+	check(raid.extras["0:2"].strata == "HIGH", "a copy, not the layout's own table")
+	XpieUI_EditModeDB.layouts.Mine["0:2"].strata = "HIGH"
+	check(not f:IsShown() and H.settings[VAR].get() == "Raid", "the dialog closes and the dropdown shows it")
+	choices = H.settingsChoices[VAR]()
+	check(#choices == 1 and choices[1].value == "Raid", "the dropdown lists it")
+
+	-- Names: not empty, not taken.
+	Dialog("save")
+	TypeName("Raid")
+	check(not f.accept.enabled and f.note.red and LB.state.problem ~= nil, "a used name: Save is off, with a red reason")
+	Accept()
+	check(#XpieUI_EditModeDB.library == 1, "and nothing is saved")
+	TypeName("   ")
+	check(not f.accept.enabled, "an empty name: off")
+	f.box.scripts.OnEscapePressed(f.box)
+	check(not f:IsShown(), "Escape closes it")
+	check(select(2, LB.Save("Raid")) ~= nil and #XpieUI_EditModeDB.library == 1, "Save refuses a used name")
+
+	-- Unsaved Edit Mode changes: refused, as Blizzard refuses New Layout then.
+	manager.hasActiveChanges = true
+	check(LB.SaveProblem() ~= nil and LB.Save("Unsaved") == nil, "unsaved changes: not saved")
+	Dialog("save")
+	TypeName("Unsaved")
+	check(not f.accept.enabled, "and the dialog's Save is off")
+	f:Hide()
+	manager.hasActiveChanges = false
+
+	-- A character layout: its settings come from char:<Name-Realm>:<layout>.
+	manager:Switch(6)
+	H.EM.Strata.Set(bars[3], "level", 40)
+	Dialog("save")
+	TypeName("Alt")
+	Accept()
+	local alt = Entry("Alt")
+	check(alt.layout == "EXPORT[Mine/2]" and alt.extras["0:3"].level == 40 and alt.extras["0:2"] == nil,
+		"a character layout: saved with that character's settings for it")
+	-- A preset: no settings of ours.
+	manager:Switch(1)
+	Dialog("save")
+	TypeName("Plain")
+	Accept()
+	check(Entry("Plain").layout == "EXPORT[Modern/0]" and Entry("Plain").extras == nil, "a preset: Blizzard's string only")
+	manager:Switch(4)
+
+	-- Rename.
+	Pick("Raid")
+	Dialog("rename")
+	check(LB.state.mode == "rename" and f.box:GetText() == "Raid" and f.accept.enabled, "Rename starts from its name")
+	TypeName("Alt")
+	check(not f.accept.enabled, "not to a name in use")
+	TypeName("Raid Night")
+	Accept()
+	check(Entry("Raid Night") == raid and Entry("Raid") == nil, "renamed")
+	check(H.settings[VAR].get() == "Raid Night", "the dropdown follows")
+
+	-- Delete.
+	Pick("Alt")
+	Dialog("delete")
+	check(LB.state.mode == "delete" and not f.box:IsShown() and f.title:GetText():find("Alt", 1, true), "Delete asks first")
+	f.cancel.scripts.OnClick(f.cancel)
+	check(Entry("Alt") ~= nil, "No keeps it")
+	Dialog("delete")
+	Accept()
+	check(Entry("Alt") == nil and #XpieUI_EditModeDB.library == 2, "Yes deletes it")
+	check(H.settings[VAR].get() == "", "and nothing is picked")
+	H.settingsButtons.load(nil)
+	check(not LB.dialog:IsShown(), "Load with nothing picked does nothing")
+
+	-- Another character: the library is account-wide.
+	Login("Other")
+	LB = H.EM.Library
+	check(#XpieUI_EditModeDB.library == 2, "the library survives a reload and is there for another character")
+	H.settingsButtons.load = H.settingsButtons["Load Saved Layout"]
+	H.settingsButtons.save = H.settingsButtons["Save Current Layout"]
+	Pick("Raid Night")
+	Dialog("load")
+	check(LB.state.mode == "load" and f.box:GetText() == "EXPORT[Mine/1]", "Load shows Blizzard's string, ready to copy")
+	check(f.note:GetText():find("Ctrl+C", 1, true) and f.accept.enabled and not f.cancel:IsShown(), "with how to use it")
+	f.box.buttonText = "typed over"
+	f.box.scripts.OnTextChanged(f.box, true)
+	check(f.box:GetText() == "EXPORT[Mine/1]", "it can't be typed over")
+	Accept()
+	check(not f:IsShown(), "Okay closes it")
+
+	-- The player imports it with Blizzard's own dialog, as a character layout: our settings come back
+	-- under this character's key, and apply.
+	Import("EXPORT[Mine/1]\n", 2, "Raid")
+	local key = "char:Other-Realm:Raid"
+	check(XpieUI_EditModeDB.layouts[key] and XpieUI_EditModeDB.layouts[key]["0:2"].strata == "HIGH"
+		and XpieUI_EditModeDB.layouts[key]["0:2"].mouseover == true, "imported: its settings come back under " .. key)
+	check(bars[2].strata == "HIGH", "and apply, as the new layout is the active one")
+	check(XpieUI_EditModeDB.layouts[key] ~= Entry("Raid Night").extras, "a copy of the library's")
+	-- As an account layout, with no Load first (the string pasted from anywhere).
+	Import("EXPORT[Mine/1]", 1, "Shared")
+	check(XpieUI_EditModeDB.layouts.Shared["0:2"].strata == "HIGH", "an account layout: under its name")
+	-- Not a library string: ours untouched.
+	Import("EXPORT[Elsewhere/1]", 1, "Theirs")
+	check(XpieUI_EditModeDB.layouts.Theirs == nil, "a string from elsewhere: nothing of ours added")
+	-- Blizzard refused the import: nothing.
+	Import("EXPORT[Mine/1]", 1, "")
+	check(XpieUI_EditModeDB.layouts[""] == nil, "a refused import: nothing")
+	-- An entry with no settings clears stale ones left under that name.
+	XpieUI_EditModeDB.layouts.Fresh = { ["0:2"] = { strata = "LOW" } }
+	Import("EXPORT[Modern/0]", 1, "Fresh")
+	check(XpieUI_EditModeDB.layouts.Fresh == nil, "an entry with no settings: the new layout starts clean")
+
+	-- The same string saved twice: the one last opened with Load wins.
+	manager:Switch(4)
+	XpieUI_EditModeDB.library[#XpieUI_EditModeDB.library + 1] =
+		{ name = "Twin", layout = "EXPORT[Mine/1]", extras = { ["0:5"] = { level = 7 } } }
+	Pick("Twin")
+	Dialog("load")
+	Accept()
+	Import("EXPORT[Mine/1]", 1, "Twin Copy")
+	check(XpieUI_EditModeDB.layouts["Twin Copy"]["0:5"].level == 7, "two entries, one string: the one loaded")
+
+	importDialog:Hide()
+	_G.UnitName = function() return "Xpie" end
+	_G.EditModeManagerFrame, _G.C_EditMode, _G.EditModeImportLayoutDialog = nil, nil, nil
+end
+
 -- XpieUI: Core too old ----------------------------------------------------------------------------
 -- Core.lua's libs list covers every XpieUI:Lib lookup, and every file after Core.lua stops (guard)
 -- before its first lookup.

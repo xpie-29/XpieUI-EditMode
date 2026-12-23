@@ -149,6 +149,7 @@ A survey of Edit Mode addons on CurseForge (Dec 2026) found four gaps that fit t
     - **Other characters:** the library is account-wide, so any character can load any saved layout.
     - **Source check first:** the export and import calls Edit Mode itself uses (`C_EditMode` and the layout dialogs), and whether calling them from an addon taints (DEV.md).
     - Credits: LayoutJunkie (more layouts), Squid (layouts carried to other characters).
+    - **Status:** built on branch `layout-library`, waiting for Xpie's in-game test (DEV.md §9). The controls are on our Options > AddOns page, not the main window (no room there). Loading is copy and paste into Blizzard's own Import, because any write by our code would taint Edit Mode; it always makes a new layout.
 
 **Build order:** after the current steps.
 - 14 first (smallest).

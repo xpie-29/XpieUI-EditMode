@@ -21,8 +21,11 @@ local ADDON_NAME, ns = ...
 --   layouts[layoutKey][systemKey].mouseover, .fadedOpacity (0-100)   an action bar shown on mouseover (BarFade.lua)
 --   layouts[layoutKey][systemKey].hidden = true   the Micro Menu or Bag Bar hidden (HideBars.lua)
 --   layouts[layoutKey]["<chat system>:0"].width   the chat frame narrower than Edit Mode allows (200-249)
+--   library[i] = { name, layout, extras }   the layout library, account-wide (Library.lua, DESIGN.md §8.16)
+--     layout: Blizzard's own export string for the layout; extras: a copy of layouts[its layoutKey] or nil
 local DEFAULTS = {
 	layouts = {},
+	library = {},
 	chat = { hide = {}, unclamped = false, editBoxTop = false },
 }
 local SCHEMA = 1
