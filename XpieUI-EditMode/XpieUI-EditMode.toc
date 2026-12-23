@@ -12,4 +12,5 @@ Locales\enUS.lua
 Core.lua
 Position.lua
 Dialog.lua
+Strata.lua
 Options.lua
