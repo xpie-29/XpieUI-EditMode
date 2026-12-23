@@ -93,6 +93,80 @@ local function MakeSystemFrame(o)
 	}
 end
 
+-- The screen: UI scale 0.64 at 1080p, so UIParent is 1200 units tall and 1 unit of a frame at scale 1 is
+-- 0.9 px.
+UIParent.GetHeight = function() return 1200 end
+UIParent.GetWidth = function() return 1200 * 16 / 9 end
+
+-- An Edit Mode frame that can move, with the parts of Blizzard's EditModeSystemMixin our moves call.
+-- o.left, o.top, o.width, o.height: its edges in its own units; o.ownScale: GetScale (1 by default).
+-- BreakFrameSnap is Blizzard's own (EditModeSystemTemplates.lua:737-768). frame.calls lists the
+-- Blizzard methods called, in order.
+local function MakeMovable(o, dialog)
+	o.ownScale = o.ownScale or 1
+	local frame = MakeSystemFrame(o)
+	frame.calls = {}
+	local function log(name) frame.calls[#frame.calls + 1] = name end
+	frame.GetScale = function(self) return self.o.ownScale end
+	frame.GetLeft = function(self) return self.o.left end
+	frame.GetRight = function(self) return self.o.left + self.o.width end
+	frame.GetTop = function(self) return self.o.top end
+	frame.GetWidth = function(self) return self.o.width end
+	frame.GetHeight = function(self) return self.o.height end
+	frame.CanBeMoved = function(self) return not self.o.locked end
+	frame.ClearFrameSnap = function() log("ClearFrameSnap") end
+	frame.StopMovingOrSizing = function() log("StopMovingOrSizing") end
+	frame.BreakFromFrameManager = function(self)
+		log("BreakFromFrameManager")
+		self.o.parent, self.o.default = nil, false
+	end
+	frame.ClearAllPoints = function() end
+	-- Where SetPoint puts its edges (relative to UIParent).
+	frame.SetPoint = function(self, point, rel, relPoint, x, y)
+		local s, w = self.o.ownScale, UIParent:GetWidth()
+		self.o.point, self.o.rel, self.o.relPoint, self.o.x, self.o.y = point, rel, relPoint, x, y
+		self.o.top = UIParent:GetHeight() / s + y
+		if point == "TOPRIGHT" then
+			self.o.left = w / s + x - self.o.width
+		elseif point == "TOP" then
+			self.o.left = w / (2 * s) + x - self.o.width / 2
+		else
+			self.o.left = x
+		end
+	end
+	frame.OnSystemPositionChange = function(self)
+		log("OnSystemPositionChange")
+		dialog:UpdateDialog(self)
+	end
+	-- Blizzard's, as is.
+	function frame:BreakFrameSnap(deltaX, deltaY)
+		log("BreakFrameSnap")
+		local top = self:GetTop()
+		if top then
+			local scale = self:GetScale()
+			local offsetY = -((UIParent:GetHeight() - top * scale) / scale)
+			local offsetX, anchorPoint
+			if self.alwaysUseTopRightAnchor then
+				offsetX = -((UIParent:GetWidth() - self:GetRight() * scale) / scale)
+				anchorPoint = "TOPRIGHT"
+			elseif self.alwaysUseTopCenterAnchor then
+				local centerX = (self:GetLeft() + self:GetRight()) / 2
+				offsetX = (centerX * scale - UIParent:GetWidth() / 2) / scale
+				anchorPoint = "TOP"
+			else
+				offsetX = self:GetLeft()
+				anchorPoint = "TOPLEFT"
+			end
+			if deltaX then offsetX = offsetX + deltaX end
+			if deltaY then offsetY = offsetY + deltaY end
+			self:ClearAllPoints()
+			self:SetPoint(anchorPoint, UIParent, anchorPoint, offsetX, offsetY)
+			self:OnSystemPositionChange()
+		end
+	end
+	return frame
+end
+
 -- Screen-pixel math at the UI scales in HANDOFF §6.
 do
 	local P = H.EM.Position
@@ -106,11 +180,22 @@ do
 	end
 	check(P.Round(2.5) == 3 and P.Round(-2.5) == -3 and P.Round(2.4) == 2, "rounds halves away from zero")
 	check(tostring(P.Round(-0.4)) == "0", "a tiny negative offset shows as 0, not -0")
+	-- Centering math (HANDOFF §6), in frame units.
+	check(P.CenterX("TOPLEFT", 1000, 200) == 400, "centered across: left edge at half the spare width")
+	check(P.CenterX("TOPRIGHT", 1000, 200) == -400, "centered across, pinned top right: the same, from the right")
+	check(P.CenterX("TOP", 1000, 200) == 0, "centered across, pinned top middle: no offset")
+	check(P.CenterY(1000, 100) == -450, "centered up and down: top edge half the spare height down")
 end
 
+local dialog -- Edit Mode's settings dialog (the stand-in), from here on
+local function XY(D)
+	return rawget(D.xBox, "buttonText"), rawget(D.yBox, "buttonText")
+end
+
+-- Step 1: where the selected frame sits.
 do
 	local EM = H.EM
-	local dialog = MakeEditModeDialog()
+	dialog = MakeEditModeDialog()
 	H.Event("ADDON_LOADED", "Blizzard_EditMode")
 	local D = EM.Dialog
 	check(D.frame and D.frame:GetParent() == dialog, "our rows are built inside Edit Mode's settings dialog")
@@ -125,28 +210,31 @@ do
 		if rawget(D.frame, key) ~= nil then written[#written + 1] = key end
 	end
 	check(#written == 0, "our container carries none of Blizzard's layout keys: " .. table.concat(written, ", "))
-	check(D.anchorRow.Value:GetText() == "" and D.positionRow.Value:GetText() == "", "blank while nothing is selected")
+	local x, y = XY(D)
+	check(D.anchorRow.Value:GetText() == "" and x == "" and y == "", "blank while nothing is selected")
 
-	-- Selecting a frame: anchor and screen pixels (UI scale 0.64 at 1080p, so 1 unit = 0.9 px).
+	-- Selecting a frame: anchor and screen pixels (1 unit = 0.9 px).
 	local bar = MakeSystemFrame({ point = "TOPLEFT", rel = UIParent, relPoint = "TOPLEFT", x = 100, y = -50, scale = 0.64 })
 	dialog:AttachToSystemFrame(bar)
 	check(dialog.updates == 1, "Blizzard's own dialog update still runs")
 	check(D.anchorRow.Value:GetText() == "Screen, top left", "names the anchor: " .. D.anchorRow.Value:GetText())
-	check(D.positionRow.Value:GetText() == "X 90   Y -45", "shows screen pixels: " .. D.positionRow.Value:GetText())
+	x, y = XY(D)
+	check(x == "90" and y == "-45", ("shows screen pixels: %s, %s"):format(x, y))
 
 	-- A move (drag, arrow key, reset) updates the dialog for the attached frame: so do our rows.
 	bar.o.x = 110
 	dialog:UpdateDialog(MakeSystemFrame({ point = "CENTER", x = 0, y = 0, scale = 1 }))
-	check(D.positionRow.Value:GetText() == "X 90   Y -45", "an update for another frame leaves our rows alone")
+	check(XY(D) == "90", "an update for another frame leaves our rows alone")
 	dialog:UpdateDialog(bar)
-	check(D.positionRow.Value:GetText() == "X 99   Y -45", "an update for the selected frame refreshes them")
+	check(XY(D) == "99", "an update for the selected frame refreshes them")
 
 	-- Anchored to another Edit Mode frame: its own name.
 	local player = MakeSystemFrame({ point = "CENTER", x = 0, y = 0, scale = 1, name = "Player Frame" })
 	local target = MakeSystemFrame({ point = "BOTTOMLEFT", rel = player, relPoint = "BOTTOMRIGHT", x = 10, y = 0, scale = 1 })
 	dialog:AttachToSystemFrame(target)
 	check(D.anchorRow.Value:GetText() == "Player Frame, bottom right", "names an Edit Mode anchor: " .. D.anchorRow.Value:GetText())
-	check(D.positionRow.Value:GetText() == "X 14   Y 0", "1.0 at 1080p: 10 units is 14 px")
+	x, y = XY(D)
+	check(x == "14" and y == "0", "1.0 at 1080p: 10 units is 14 px")
 
 	-- In one of Blizzard's containers (default position): said so, not the container's name.
 	local container = CreateFrame("Frame", "UIParentBottomManagedFrameContainer")
@@ -158,13 +246,153 @@ do
 	-- The game refusing to say where a frame is: blank rows, no Lua error.
 	local refuses = MakeSystemFrame({ fails = true, scale = 1 })
 	local ok, err = pcall(dialog.AttachToSystemFrame, dialog, refuses)
-	check(ok and D.positionRow.Value:GetText() == "", "a frame that won't give its position: blank rows: " .. tostring(err))
+	check(ok and XY(D) == "", "a frame that won't give its position: blank rows: " .. tostring(err))
 
 	-- Closing the dialog (deselect, leaving Edit Mode) blanks them.
 	dialog:AttachToSystemFrame(bar)
 	dialog:Hide()
-	check(D.anchorRow.Value:GetText() == "" and D.positionRow.Value:GetText() == "", "blank once the dialog closes")
+	check(D.anchorRow.Value:GetText() == "" and XY(D) == "", "blank once the dialog closes")
 	check(rawget(dialog, "attachedToSystem") == nil, "Blizzard's own OnHide still runs")
+end
+
+-- Step 2: moving it -------------------------------------------------------------------------------
+_G.IsShiftKeyDown = function() return H.shift == true end
+local function Click(button) button.scripts.OnClick(button, "LeftButton") end
+local function Type(box, text)
+	box.GetText = function() return text end
+	box.scripts.OnEnterPressed(box)
+end
+-- A frame pinned to the screen's top left at 100, -50 units (90, -45 px), 200 x 100 units (180 x 90 px).
+local function NewBar(extra)
+	local o = { point = "TOPLEFT", rel = UIParent, relPoint = "TOPLEFT", x = 100, y = -50, scale = 0.64,
+		left = 100, top = 1150, width = 200, height = 100 }
+	for k, v in pairs(extra or {}) do o[k] = v end
+	local frame = MakeMovable(o, dialog)
+	dialog:AttachToSystemFrame(frame)
+	return frame
+end
+local function Pixels(units) return units * 0.9 end
+local function Near(a, b) return math.abs(a - b) < 1e-6 end
+
+do
+	local D = H.EM.Dialog
+	local bar = NewBar()
+	Click(D.arrows.right)
+	local x, y = XY(D)
+	check(x == "91" and y == "-45", ("right arrow: 1 px right (%s, %s)"):format(x, y))
+	check(Near(Pixels(bar.o.x), 91), "exactly one screen pixel")
+	check(table.concat(bar.calls, ",") == "ClearFrameSnap,StopMovingOrSizing,BreakFrameSnap,OnSystemPositionChange",
+		"the move goes through Edit Mode's own steps, as its arrow keys do: " .. table.concat(bar.calls, ","))
+	H.shift = true
+	Click(D.arrows.up)
+	H.shift = false
+	x, y = XY(D)
+	check(x == "91" and y == "-35", ("Shift-click up: 10 px up (%s, %s)"):format(x, y))
+	Click(D.arrows.left)
+	Click(D.arrows.down)
+	x, y = XY(D)
+	check(x == "90" and y == "-36", ("left and down: 1 px each (%s, %s)"):format(x, y))
+
+	-- Blizzard's arrow key moves 1 frame unit (0.9 px here): our next click lands on a whole pixel.
+	bar:BreakFrameSnap(1, 0)
+	check(Near(Pixels(bar.o.x), 90.9), "an arrow key leaves the frame between pixels")
+	Click(D.arrows.right)
+	check(Near(Pixels(bar.o.x), 92), "a click from there: the nearest pixel, plus one")
+
+	-- Typed X, then Y: only that axis moves.
+	Type(D.xBox, "500")
+	x, y = XY(D)
+	check(x == "500" and y == "-36", ("typed X: %s, %s"):format(x, y))
+	check(Near(Pixels(bar.o.x), 500), "typed X is exact")
+	Type(D.yBox, "-300")
+	x, y = XY(D)
+	check(x == "500" and y == "-300", ("typed Y: %s, %s"):format(x, y))
+	local before = #bar.calls
+	Type(D.xBox, "abc")
+	check(#bar.calls == before and XY(D) == "500", "not a number: nothing moves and the box shows where it is")
+
+	-- Center: 1920 x 1080 px screen, 180 x 90 px frame.
+	Click(D.centerButtons.horizontal)
+	x, y = XY(D)
+	check(x == "870" and y == "-300", ("centered across: %s, %s"):format(x, y))
+	Click(D.centerButtons.vertical)
+	x, y = XY(D)
+	check(x == "870" and y == "-495", ("centered up and down: %s, %s"):format(x, y))
+	Type(D.xBox, "0")
+	Type(D.yBox, "0")
+	Click(D.centerButtons.both)
+	x, y = XY(D)
+	check(x == "870" and y == "-495", ("centered both: %s, %s"):format(x, y))
+
+	-- We never write onto Blizzard's frame ourselves (only its own methods change it).
+	local keys = {}
+	for k in pairs(bar) do keys[k] = true end
+	Click(D.arrows.right)
+	local added = {}
+	for k in pairs(bar) do if not keys[k] then added[#added + 1] = tostring(k) end end
+	check(#added == 0, "no fields of ours on the frame: " .. table.concat(added, ", "))
+end
+
+-- Frames Blizzard pins top right (Arena) or top middle: same math, from there.
+do
+	local D = H.EM.Dialog
+	local arena = NewBar({ left = 1833.33 - 200, x = 0 })
+	arena.alwaysUseTopRightAnchor = true
+	Click(D.centerButtons.horizontal)
+	check(D.anchorRow.Value:GetText() == "Screen, top right", "pinned top right: " .. D.anchorRow.Value:GetText())
+	check(XY(D) == "-870", "centered across, from the right: " .. tostring(XY(D)))
+	local top = NewBar()
+	top.alwaysUseTopCenterAnchor = true
+	Click(D.centerButtons.horizontal)
+	check(XY(D) == "0", "centered across, from the top middle: " .. tostring(XY(D)))
+	Click(D.arrows.left)
+	check(XY(D) == "-1", "then 1 px left: " .. tostring(XY(D)))
+end
+
+-- Frames in Blizzard's containers leave them first; the cast bar unlocks from the Player Frame first.
+do
+	local D = H.EM.Dialog
+	local managed = NewBar({ default = true, parent = CreateFrame("Frame") })
+	managed.isManagedFrame = true
+	Click(D.arrows.right)
+	check(managed.calls[1] == "BreakFromFrameManager" and managed.calls[4] == "BreakFrameSnap",
+		"a frame in its default container leaves it before the move: " .. table.concat(managed.calls, ","))
+
+	local settings = {}
+	_G.Enum = _G.Enum or {}
+	Enum.EditModeCastBarSetting = { LockToPlayerFrame = 2 }
+	_G.EditModeManagerFrame = { OnSystemSettingChange = function(_, frame, setting, value)
+		settings[#settings + 1] = { frame, setting, value }
+	end }
+	local castBar = NewBar()
+	_G.PlayerCastingBarFrame = castBar
+	Click(D.arrows.right)
+	check(#settings == 1 and settings[1][1] == castBar and settings[1][2] == 2 and settings[1][3] == 0,
+		"moving the cast bar turns off Lock to Player Frame, as Blizzard's arrow keys do")
+	_G.PlayerCastingBarFrame, _G.EditModeManagerFrame = nil, nil
+
+	local locked = NewBar({ locked = true })
+	Click(D.arrows.right)
+	check(#locked.calls == 0 and XY(D) == "90", "a frame Edit Mode won't move: nothing happens")
+end
+
+-- Combat: never moves (DESIGN.md §7.4); the controls come back after.
+do
+	local D = H.EM.Dialog
+	local bar = NewBar()
+	H.Event("PLAYER_REGEN_DISABLED") -- InCombatLockdown is still false here, as in game
+	check(D:InCombat(), "combat starting turns the controls off")
+	Click(D.arrows.right)
+	Type(D.xBox, "300")
+	Click(D.centerButtons.both)
+	check(#bar.calls == 0 and XY(D) == "90", "nothing moves in combat")
+	H.combat = true
+	check(not H.EM.Position.Nudge(bar, 1, 0) and #bar.calls == 0, "Position refuses in combat too")
+	H.combat = false
+	H.Event("PLAYER_REGEN_ENABLED")
+	Click(D.arrows.right)
+	check(XY(D) == "91", "after combat it moves again")
+	dialog:Hide()
 end
 
 -- XpieUI: Core too old ----------------------------------------------------------------------------
