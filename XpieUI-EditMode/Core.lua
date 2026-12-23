@@ -17,9 +17,11 @@ local ADDON_NAME, ns = ...
 --     systemKey: Edit Mode's system ID and index ("<system>:<index or 0>"); positions are never stored here.
 --   chat.hide[button] = true    a button around the chat panel is hidden (account-wide)
 --   chat.unclamped              the chat frame may sit partly off screen (only while its buttons are hidden)
+--   chat.editBoxTop             every chat window's edit box sits above it (ChatExtras.lua)
+--   layouts[layoutKey]["<chat system>:0"].width   the chat frame narrower than Edit Mode allows (200-249)
 local DEFAULTS = {
 	layouts = {},
-	chat = { hide = {}, unclamped = false },
+	chat = { hide = {}, unclamped = false, editBoxTop = false },
 }
 local SCHEMA = 1
 -- MIGRATIONS[n] upgrades schema n-1 to n. Bump SCHEMA with each one.

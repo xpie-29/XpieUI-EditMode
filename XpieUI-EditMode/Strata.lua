@@ -226,8 +226,8 @@ function Strata.ApplyAll()
 			ApplyBar(bar, key and Strata.Get(bar, key))
 		end
 		ApplyGryphons(bars)
-		-- Other per-layout bar settings (BarArt.lua) follow the bars' strata and level.
-		EM:Fire("BARS_APPLIED", bars)
+		-- Other per-layout settings (BarArt.lua, ChatExtras.lua) apply after this.
+		EM:Fire("LAYOUT_APPLIED", bars)
 	end)
 	Dialog:Refresh()
 end

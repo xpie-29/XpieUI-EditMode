@@ -2,7 +2,7 @@
 
 **Status:** v0.2, 2026-12-22 (Xpie's review: open questions settled) · **Owner:** Xpie · **For:** planning now, Claude Code later
 **Addon:** folder `XpieUI-EditMode`, title "XpieUI: Edit Mode", `## Dependencies: XpieUI-Core`
-**Handoff:** `docs/HANDOFF.md` (how to build it). **Still to come:** Xpie's in-game inventory of every Edit Mode frame (§6). The per-frame extras in §4 grow from it.
+**Handoff:** `docs/HANDOFF.md` (how to build it). **Next features:** §8 (from the addon survey, 2026-12-22). **Still to come:** Xpie's in-game inventory of every Edit Mode frame (§6). The per-frame extras in §4 grow from it.
 
 ## 1. Purpose
 
@@ -109,3 +109,45 @@ Changed by Xpie, 2026-12-22, before step 3:
 10. **Bar 1's look on any bar.** Every action bar (2–8, Stance, Pet, Possess) gets an option to add Action Bar 1's border art and button backgrounds (the button slots), so it matches Bar 1. Behavior reference: XpieUI-Forever's "Normal look" panel (`XpieUI/Core/ActionBars.lua`). Gryphons stay Bar 1's own.
 11. ~~**Padding down to 0.**~~ **Dropped by Xpie (2026-12-22):** it can't be done without writing fields that Blizzard's secure bar layout reads (`minButtonPadding`/`buttonPadding`, DEV.md §6), and the taint risk to protected code isn't worth it. Kept below for the record.
     Original: **Padding down to 0.** Blizzard's Padding slider on action bars stops at 2 (`EditModeSettingDisplayInfo.lua:83-88`, min 2, max 10). Our row allows 0 and 1, per layout, on top of Blizzard's, as §4's "wider ranges" describes. This is the first piece of step 6. The source check comes first: padding is a field Blizzard's secure bar layout reads (`buttonPadding`, `EditModeSystemTemplates.lua:1103-1110`), so how to set it without taint must be found before building.
+12. **More on the Chat Frame's dialog** (Xpie, 2026-12-22). All rows in the chat's Edit Mode dialog:
+    - **Narrower width:** down to **200** (Blizzard's slider stops at 250). Per layout, like Blizzard's width. Our row applies only while Blizzard's Width is at its 250 minimum; moving Blizzard's slider up hands the width back to it (§4's "wider ranges" rule).
+    - **Color names by class:** a checkbox using the game's own `chatClassColorOverride` setting. Ticked: names are class-colored in every channel. Unticked: back to each channel's own tick in the chat tab settings (Blizzard's normal behavior). It never forces colors off.
+    - **Timestamps:** a dropdown mirroring Blizzard's Options > Social > Chat Timestamps (`showTimestamps`): None plus Blizzard's six formats. It changes Blizzard's own setting, so both places agree. No setting of ours.
+    - **Edit box at the top:** every chat window's edit box goes above its window instead of below (account-wide). The exact spot is tuned in game once Xpie sees it (it meets the chat tabs).
+
+## 8. Next features, from the addon survey (Xpie, 2026-12-22)
+
+A survey of Edit Mode addons on CurseForge (Dec 2026) found four gaps that fit this addon's goal. Each one is credited in `README.md` (Credits). **They're ideas only:** read the other addons to learn the behavior, write our own code, and never copy theirs. If any code is ever reused from an MIT addon, keep its copyright notice with it. LayoutJunkie is "All Rights Reserved", so use nothing from it but the idea.
+
+13. **Guide lines.**
+    - **Where:** a "Guides" section on Edit Mode's own main window, under its grid settings. It holds a show/hide checkbox and an "Add guide" row: vertical or horizontal, a position in **screen pixels** (like our X/Y), and a mirror option that adds the matching line on the other side of the screen's center.
+    - **Snapping:** guides join **Edit Mode's own snapping** (the magnetism the grid uses), so dragged frames snap to them as they do to the grid. They're also drawn as thin lines while Edit Mode is open, and never outside it.
+    - **Managing them:** a list of guides, each with its position editable and a delete button.
+    - **Saving:** account-wide, applied to every layout.
+    - **Source check first:** how Edit Mode's magnetism manager collects snap lines, and whether extra lines can be added without taint (DEV.md). If they can't, guides stay visual only, with no snapping, and Xpie is told before building.
+    - Credit: Edit Mode Guide Lines.
+14. **Hide the settings dialog while dragging.**
+    - While a frame is being dragged in Edit Mode, its settings dialog fades out and comes back when the drag ends, so you can see what's under it. This changes only the dialog's transparency; never hide or move it.
+    - A checkbox on Edit Mode's main window, **on by default**.
+    - Idea: a player's request on Blizzard's forums; no addon does it.
+15. **Snap to screen edge.**
+    - **Where:** buttons in our placement rows: Left, Right, Top and Bottom edge.
+    - **What they do:** move the selected frame flush to that edge, through the same move path and combat rule as typed X/Y (§7.4). Measured from the frame's visible edges, correct at any frame scale.
+    - Credit: PrecisionEdit.
+16. **A layout library beyond Blizzard's limit, shared by all characters.**
+    - Blizzard allows 5 account layouts plus 5 per character. We add a **library** (account-wide) on Edit Mode's main window:
+      - "Save current layout to library" (with a name)
+      - "Load from library", which puts a saved layout into a chosen Blizzard layout slot
+      - delete and rename
+    - **No direct writes:** layouts go in and out only through **Blizzard's own layout export and import strings**; we never write Edit Mode's saved data. Each library entry also keeps our extras for that layout (strata, gryphons, Bar 1 look, chat width), so loading brings them back.
+    - **Other characters:** the library is account-wide, so any character can load any saved layout.
+    - **Source check first:** the export and import calls Edit Mode itself uses (`C_EditMode` and the layout dialogs), and whether calling them from an addon taints (DEV.md).
+    - Credits: LayoutJunkie (more layouts), Squid (layouts carried to other characters).
+
+**Build order:** after the current steps.
+- 14 first (smallest).
+- Then 15, which joins the placement rows.
+- Then 13, after its source check.
+- Then 16, after its source check.
+
+One branch and pull request each, as before.

@@ -814,6 +814,123 @@ do
 	_G.EditModeManagerFrame = nil
 end
 
+-- Step 4b: more chat rows (DESIGN §7.12) -----------------------------------------------------------
+do
+	NewEditMode()
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end
+	manager.layoutInfo.layouts[4].layoutName = "Renamed"
+	Load()
+	-- The chat frame: Edit Mode's system, its width (Blizzard's UpdateSystemSettingWidth sets it from the
+	-- layout), its resize limits, its edit box and scroll bar; a whisper window opened later.
+	local function MakeChat(name)
+		local f = CreateFrame("Frame", name)
+		f.width = 430
+		function f:GetWidth() return self.width end
+		function f:SetWidth(w) self.width = w end
+		f.bounds = { 250, 120, 800, 800 }
+		function f:GetResizeBounds() return unpack(self.bounds) end
+		function f:SetResizeBounds(...) self.bounds = { ... } end
+		f.ScrollBar = CreateFrame("Frame")
+		local box = CreateFrame("Frame")
+		box.points = {}
+		function box:ClearAllPoints() self.points = {} end
+		function box:SetPoint(point, rel, relPoint, x, y) self.points[point] = { rel, relPoint, x, y } end
+		box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -5, -2)
+		box:SetPoint("RIGHT", f.ScrollBar, "RIGHT", 8, 0)
+		f.editBox = box
+		_G[name] = f
+		return f
+	end
+	local chat = MakeChat("ChatFrame1")
+	chat.system, chat.systemIndex = Enum.EditModeSystem.ChatFrame, false -- nil in game (false: no fake method)
+	chat.layoutWidth = 430
+	function chat:UpdateSystemSettingWidth() self.width = self.layoutWidth end
+	_G.CHAT_FRAMES = { "ChatFrame1" }
+	_G.FCF_OpenTemporaryWindow = function()
+		MakeChat("ChatFrame11")
+		CHAT_FRAMES[#CHAT_FRAMES + 1] = "ChatFrame11"
+	end
+	H.cvars.chatClassColorOverride = "2"
+	H.cvars.showTimestamps = "none"
+	_G.TIMESTAMP_FORMAT_NONE = "None"
+	_G.TIMESTAMP_FORMAT_HHMM = "%I:%M "
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	H.Event("PLAYER_ENTERING_WORLD")
+	local D, X = H.EM.Dialog, H.EM.ChatExtras
+	local function Row(label)
+		for _, row in ipairs(D.rows) do if row.spec.label == label then return row end end
+	end
+	local function Click(box, on)
+		box.checked = on
+		box.scripts.OnClick(box)
+	end
+	local box = X.widthBox
+	box.SetEnabled = function(self, on) self.enabled = on end
+	box.SetText = function(self, t) self.text = t end
+	box.GetText = function(self) return self.text end
+	local function Type(text)
+		box.text = text
+		box.scripts.OnEnterPressed(box)
+		if box.hooks.OnEnterPressed then box.hooks.OnEnterPressed(box) end
+	end
+
+	check(X.CleanWidth(180) == 200 and X.CleanWidth(224.6) == 225 and X.CleanWidth(250) == nil and X.CleanWidth("x") == nil,
+		"widths: 200 to 249, whole numbers")
+	dialog:AttachToSystemFrame(chat)
+	for _, label in ipairs({ "Narrow Width", "Edit Box at Top", "Color Names by Class", "Timestamps" }) do
+		check(Row(label) and Row(label):IsShown(), label .. ": on the chat dialog")
+	end
+	check(chat.width == 430 and not box.enabled, "Width above 250: ours is off")
+	-- Blizzard's slider to 250, then ours.
+	chat.layoutWidth = 250
+	chat:UpdateSystemSettingWidth()
+	D:Refresh()
+	check(box.enabled, "Width at 250: ours is on")
+	Type("220")
+	check(chat.width == 220 and chat.bounds[1] == 200, "narrowed to 220, the frame's own limit lowered")
+	check(XpieUI_EditModeDB.layouts.Renamed[("%d:0"):format(Enum.EditModeSystem.ChatFrame)].width == 220, "saved per layout")
+	-- Edit Mode re-applying the layout (a reload, a setting change): ours again on top.
+	chat:UpdateSystemSettingWidth()
+	check(chat.width == 220, "kept after Edit Mode sets the width")
+	-- Another layout: Blizzard's width there.
+	manager:Switch(5)
+	check(chat.width == 250 and chat.bounds[1] == 250, "another layout: Blizzard's width and limit")
+	manager:Switch(4)
+	check(chat.width == 220, "back: ours")
+	-- Blizzard's slider moved up: Blizzard's width wins.
+	chat.layoutWidth = 300
+	chat:UpdateSystemSettingWidth()
+	check(chat.width == 300 and chat.bounds[1] == 250, "Width moved up: Blizzard's")
+	chat.layoutWidth = 250
+	chat:UpdateSystemSettingWidth()
+	Type("")
+	check(chat.width == 250 and XpieUI_EditModeDB.layouts.Renamed == nil, "an empty box clears ours")
+
+	-- Edit box at the top, on every chat window (a whisper window opened later too).
+	Click(X.editBoxCheck, true)
+	local p = chat.editBox.points
+	check(p.BOTTOMLEFT and p.BOTTOMLEFT[1] == chat and p.BOTTOMLEFT[2] == "TOPLEFT" and not p.TOPLEFT and p.RIGHT,
+		"edit box above the chat")
+	FCF_OpenTemporaryWindow()
+	check(ChatFrame11.editBox.points.BOTTOMLEFT, "a whisper window opened later: above too")
+	Click(X.editBoxCheck, false)
+	p = chat.editBox.points
+	check(p.TOPLEFT and p.TOPLEFT[2] == "BOTTOMLEFT" and p.TOPLEFT[4] == -2 and not p.BOTTOMLEFT, "back below, where Blizzard had it")
+
+	-- Class colors and timestamps: the game's own settings.
+	Click(X.classCheck, true)
+	check(H.cvars.chatClassColorOverride == "0", "class colors: every channel")
+	Click(X.classCheck, false)
+	check(H.cvars.chatClassColorOverride == "2", "unticked: each channel's own setting")
+	check(#X.TimestampChoices() >= 2 and X.TimestampChoices()[1][1] == "none", "timestamps: None first, then formats")
+	X.SetTimestamp(TIMESTAMP_FORMAT_HHMM)
+	check(H.cvars.showTimestamps == "%I:%M " and X.GetTimestamp() == "%I:%M ", "timestamps: the game's setting")
+	dialog:Hide()
+	_G.EditModeManagerFrame = nil
+end
+
 -- XpieUI: Core too old ----------------------------------------------------------------------------
 -- Core.lua's libs list covers every XpieUI:Lib lookup, and every file after Core.lua stops (guard)
 -- before its first lookup.
