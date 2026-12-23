@@ -123,6 +123,23 @@ function Position.CenterY(screenHeight, height)
 	return -(screenHeight - height) / 2
 end
 
+-- The pinned X offset (frame units) that puts a frame `width` wide flush to the screen's left or right
+-- edge (side "left" or "right"), for each pin point; screenWidth is in frame units too (§8.15).
+function Position.EdgeX(point, screenWidth, width, side)
+	local left = side == "right" and screenWidth - width or 0
+	if point == "TOPRIGHT" then
+		return left + width - screenWidth
+	elseif point == "TOP" then
+		return left + width / 2 - screenWidth / 2
+	end
+	return left
+end
+
+-- The pinned Y offset (frame units) that puts a frame `height` tall flush to the top or bottom edge.
+function Position.EdgeY(screenHeight, height, side)
+	return side == "bottom" and -(screenHeight - height) or 0
+end
+
 -- Whether the player can move `frame` now. False, with the game's own message, in combat.
 function Position.CanMove(frame)
 	if InCombatLockdown() then
@@ -191,6 +208,25 @@ function Position.Center(frame, horizontal, vertical)
 			Position.CenterX(point, UIParent:GetWidth() / scale, frame:GetWidth()), effective, height)) or nil
 		local ty = vertical and Position.Round(Position.ToPixels(
 			Position.CenterY(UIParent:GetHeight() / scale, frame:GetHeight()), effective, height)) or nil
+		return tx, ty
+	end)
+end
+
+-- Moves the frame flush to a screen edge ("left", "right", "top" or "bottom"), measured from its own
+-- edges at its own scale, to the nearest whole pixel (DESIGN.md §8.15).
+function Position.ToEdge(frame, side)
+	return Position.Move(frame, function(_, _, point)
+		local scale = frame:GetScale()
+		local height = select(2, GetPhysicalScreenSize())
+		local effective = frame:GetEffectiveScale()
+		local tx, ty
+		if side == "left" or side == "right" then
+			tx = Position.Round(Position.ToPixels(
+				Position.EdgeX(point, UIParent:GetWidth() / scale, frame:GetWidth(), side), effective, height))
+		else
+			ty = Position.Round(Position.ToPixels(
+				Position.EdgeY(UIParent:GetHeight() / scale, frame:GetHeight(), side), effective, height))
+		end
 		return tx, ty
 	end)
 end

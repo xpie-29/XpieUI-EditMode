@@ -378,6 +378,11 @@ function Dialog:Center(horizontal, vertical)
 	if systemFrame then Position.Center(systemFrame, horizontal, vertical) end
 end
 
+function Dialog:ToEdge(side)
+	local systemFrame = self:GetMovableFrame()
+	if systemFrame then Position.ToEdge(systemFrame, side) end
+end
+
 Dialog:AddRow({
 	label = L["Anchor"],
 	build = function(row)
@@ -446,6 +451,26 @@ Dialog:AddRow({
 	update = function(_, systemFrame)
 		local on = systemFrame and Position.Read(systemFrame) and Dialog:CanMove(systemFrame) or false
 		for _, button in pairs(Dialog.centerButtons) do
+			button:SetEnabled(on)
+		end
+	end,
+})
+
+-- Flush to a screen edge (DESIGN.md §8.15; idea: PrecisionEdit, README Credits).
+Dialog:AddRow({
+	label = L["Screen Edge"],
+	blocked = InCombatNote,
+	build = function(row)
+		local function Edge(side) return function() Dialog:ToEdge(side) end end
+		local left = Dialog.AddButton(row, row.Label, L["Left"], 54, Edge("left"))
+		local right = Dialog.AddButton(row, left, L["Right"], 54, Edge("right"))
+		local top = Dialog.AddButton(row, right, L["Top"], 54, Edge("top"))
+		local bottom = Dialog.AddButton(row, top, L["Bottom"], 54, Edge("bottom"))
+		Dialog.edgeButtons = { left = left, right = right, top = top, bottom = bottom }
+	end,
+	update = function(_, systemFrame)
+		local on = systemFrame and Position.Read(systemFrame) and Dialog:CanMove(systemFrame) or false
+		for _, button in pairs(Dialog.edgeButtons) do
 			button:SetEnabled(on)
 		end
 	end,

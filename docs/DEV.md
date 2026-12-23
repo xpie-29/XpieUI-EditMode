@@ -414,6 +414,11 @@ One hidden frame of ours polls every 0.05 s, and only while some bar uses it.
 - **The risk:** the container's `OnSizeChanged` calls `MarkDirty`. That writes `self.dirty` and schedules the whole tracker update with `RunNextFrame` (`Blizzard_SharedXML/MixinUtil.lua:339-352`). If `OnSizeChanged` runs inside our `SetWidth` call, that write and the scheduled update would be ours: tainted. The tracker update positions the protected `QuestObjectiveItemButtonTemplate` buttons (`Blizzard_ObjectiveTrackerShared.lua:29`), the classic quest-item "action blocked" taint.
 - **Unknown:** whether `OnSizeChanged` fires synchronously. Never tested.
 
+**As built (§8.15, `snap-edges`):** a **Screen Edge** row (Left, Right, Top, Bottom) under Center, on every frame.
+- **The math:** `Position.EdgeX` / `EdgeY` give the pinned offset that puts the frame's own edge on the screen's, in the frame's units (screen size / `GetScale()`, frame size from `GetWidth`/`GetHeight`). It covers each of Blizzard's pin points: TOPLEFT, TOPRIGHT (`alwaysUseTopRightAnchor`) and TOP (`alwaysUseTopCenterAnchor`), as `BreakFrameSnap` pins them (`EditModeSystemTemplates.lua:737-768`). The result is rounded to a whole screen pixel.
+- **The move:** `Position.ToEdge` goes through the same `Position.Move` path as Center and typed X/Y (`ProcessMovementKey`'s steps), with the same combat rule.
+- **Edge definition:** "edges" means the frame's rect, which is what Edit Mode snaps and saves. It doesn't include art that hangs outside the rect (Bar 1's border, the minimap's ring).
+
 ---
 
 ## 6. Action Bar 1 art (retail)
