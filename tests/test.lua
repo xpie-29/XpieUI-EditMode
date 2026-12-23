@@ -113,7 +113,7 @@ local function MakeMovable(o, dialog)
 	frame.GetTop = function(self) return self.o.top end
 	frame.GetWidth = function(self) return self.o.width end
 	frame.GetHeight = function(self) return self.o.height end
-	frame.CanBeMoved = function(self) return not self.o.locked end
+	frame.CanBeMoved = function(self) return self.isSelected and not self.isLocked end
 	frame.ClearFrameSnap = function() log("ClearFrameSnap") end
 	frame.StopMovingOrSizing = function() log("StopMovingOrSizing") end
 	frame.BreakFromFrameManager = function(self)
@@ -268,7 +268,10 @@ local function NewBar(extra)
 		left = 100, top = 1150, width = 200, height = 100 }
 	for k, v in pairs(extra or {}) do o[k] = v end
 	local frame = MakeMovable(o, dialog)
+	frame.isLocked = extra and extra.locked
+	-- As Blizzard's SelectSystem does: the dialog first, then the frame is marked selected.
 	dialog:AttachToSystemFrame(frame)
+	frame.isSelected = true
 	return frame
 end
 local function Pixels(units) return units * 0.9 end
@@ -276,7 +279,16 @@ local function Near(a, b) return math.abs(a - b) < 1e-6 end
 
 do
 	local D = H.EM.Dialog
+	-- Which of our controls are on (the harness's frames don't keep it).
+	local controls = { D.xBox, D.yBox, D.arrows.left, D.arrows.up, D.arrows.down, D.arrows.right,
+		D.centerButtons.horizontal, D.centerButtons.vertical, D.centerButtons.both }
+	for _, c in ipairs(controls) do c.SetEnabled = function(self, on) self.enabled = on end end
+	function H.ControlsOn()
+		for _, c in ipairs(controls) do if not c.enabled then return false end end
+		return true
+	end
 	local bar = NewBar()
+	check(H.ControlsOn(), "the controls are on as soon as a frame is selected (before Blizzard marks it selected)")
 	Click(D.arrows.right)
 	local x, y = XY(D)
 	check(x == "91" and y == "-45", ("right arrow: 1 px right (%s, %s)"):format(x, y))
@@ -374,6 +386,7 @@ do
 	local locked = NewBar({ locked = true })
 	Click(D.arrows.right)
 	check(#locked.calls == 0 and XY(D) == "90", "a frame Edit Mode won't move: nothing happens")
+	check(not H.ControlsOn(), "and its controls are off")
 end
 
 -- Combat: never moves (DESIGN.md §7.4); the controls come back after.
@@ -381,7 +394,7 @@ do
 	local D = H.EM.Dialog
 	local bar = NewBar()
 	H.Event("PLAYER_REGEN_DISABLED") -- InCombatLockdown is still false here, as in game
-	check(D:InCombat(), "combat starting turns the controls off")
+	check(D:InCombat() and not H.ControlsOn(), "combat starting turns the controls off")
 	Click(D.arrows.right)
 	Type(D.xBox, "300")
 	Click(D.centerButtons.both)
@@ -391,7 +404,7 @@ do
 	H.combat = false
 	H.Event("PLAYER_REGEN_ENABLED")
 	Click(D.arrows.right)
-	check(XY(D) == "91", "after combat it moves again")
+	check(H.ControlsOn() and XY(D) == "91", "after combat the controls are back and it moves again")
 	dialog:Hide()
 end
 

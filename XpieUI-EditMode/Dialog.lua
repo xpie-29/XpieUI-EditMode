@@ -242,7 +242,11 @@ function Dialog:Refresh()
 	end
 	local systemFrame = self:GetSystemFrame()
 	local where = systemFrame and Position.Read(systemFrame)
-	local canMove = where and not self:InCombat() and Position.CanMove(systemFrame) or false
+	-- Not Position.CanMove: Blizzard attaches the dialog before it marks the frame selected
+	-- (SelectSystem, EditModeSystemTemplates.lua:852-860), so CanBeMoved is still false on this first
+	-- refresh. The frame in the dialog is the selected one; only a lock stops it. Each move checks
+	-- CanBeMoved itself when it runs.
+	local canMove = where and not self:InCombat() and not systemFrame.isLocked or false
 	if where then
 		self.anchorRow.Value:SetText(L["%s, %s"]:format(where.anchor, where.point))
 	else
