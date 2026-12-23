@@ -21,9 +21,12 @@ local ADDON_NAME, ns = ...
 --   layouts[layoutKey][systemKey].mouseover, .fadedOpacity (0-100)   an action bar shown on mouseover (BarFade.lua)
 --   layouts[layoutKey][systemKey].hidden = true   the Micro Menu or Bag Bar hidden (HideBars.lua)
 --   layouts[layoutKey]["<chat system>:0"].width   the chat frame narrower than Edit Mode allows (200-249)
+--   guides.shown, guides.snap   guide lines drawn in Edit Mode, and frames snapping to them (account-wide)
+--   guides.list[slot] = { axis = "x" | "y", at = screen pixels, mirror = true }   (Guides.lua)
 local DEFAULTS = {
 	layouts = {},
 	chat = { hide = {}, unclamped = false, editBoxTop = false },
+	guides = { shown = true, snap = true, list = {} },
 }
 local SCHEMA = 1
 -- MIGRATIONS[n] upgrades schema n-1 to n. Bump SCHEMA with each one.

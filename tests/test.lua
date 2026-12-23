@@ -1198,6 +1198,210 @@ do
 	_G.GetCursorInfo = nil
 end
 
+-- §8.13: guide lines ---------------------------------------------------------------------------------
+do
+	-- Blizzard's settings rows: shown predicates and indented child rows (Blizzard_Settings.lua:96-115,
+	-- Blizzard_SettingControls.lua:139-150). The harness's initializers have neither: add them here.
+	local originals, rows = {}, {}
+	local function Wrap(fn)
+		return function(...)
+			local init = fn(...)
+			rows[init.variable or init.button] = init
+			init.predicates = {}
+			function init:AddShownPredicate(f) table.insert(self.predicates, f) end
+			function init:SetParentInitializer(p) self.parentInit = p end
+			function init:ShouldShow()
+				for _, f in ipairs(self.predicates) do if not f() then return false end end
+				return true
+			end
+			return init
+		end
+	end
+	for _, k in ipairs({ "CreateCheckbox", "CreateSlider", "CreateDropdown" }) do
+		originals[k] = Settings[k]
+		Settings[k] = Wrap(Settings[k])
+	end
+	local originalButton = CreateSettingsButtonInitializer
+	_G.CreateSettingsButtonInitializer = Wrap(originalButton)
+	local repairs = 0
+	_G.SettingsInbound = { RepairDisplay = function() repairs = repairs + 1 end }
+
+	NewEditMode()
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end
+	XpieUI_EditModeDB.guides = nil -- saved data from before guides: filled in at load
+	function manager:EnterEditMode() self.editModeActive = true end
+	function manager:ExitEditMode() self.editModeActive = false end
+	local snapOn = true
+	function manager:IsSnapEnabled() return snapOn end
+	manager.registeredSystemFrames = {}
+	Load()
+	UIParent.GetEffectiveScale = function() return 0.64 end -- 1200 units tall at 1080p (step 1)
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	local G = H.EM.Guides
+	local db = XpieUI_EditModeDB.guides
+	check(db and db.shown == true and db.snap == true and next(db.list) == nil,
+		"saved data from before guides gets them: shown, snapping, none yet")
+
+	-- The math. The screen: 1920 x 1080 px.
+	check(G.Range(1080) == 11.25, "snap range: Edit Mode's own (8 of 768ths of the screen), 11.25 px at 1080p")
+	check(G.Mirror("x", 300, 1920, 1080) == 1620, "a vertical guide's mirror: as far from the right edge")
+	check(G.Mirror("y", -200, 1920, 1080) == -880, "a horizontal guide's mirror: as far from the bottom")
+	local lines = G.Lines({ [1] = { axis = "x", at = 300, mirror = true }, [3] = { axis = "y", at = -200 } }, 1920, 1080)
+	check(#lines == 3 and lines[2].mirror and lines[2].at == 1620 and lines[3].slot == 3,
+		"lines: each guide, its mirror after it, empty slots skipped")
+	check(G.Strip(lines[1], 1920, 1080) == 300 and G.Strip(lines[2], 1920, 1080) == 1619,
+		"drawn pixel columns are symmetrical: the guide's right of its spot, the mirror's left of it")
+	check(G.Strip(lines[3], 1920, 1080) == 200, "a horizontal guide: the row below its spot")
+	check(G.Strip({ axis = "x", at = 1920 }, 1920, 1080) == 1919, "a line at the screen's edge stays on it")
+	local d, line = G.Nearest(lines, "x", { 290, 395, 500 }, 11.25)
+	check(d == 10 and line == lines[1], "nearest: the closest edge within range")
+	check(G.Nearest(lines, "x", { 1000 }, 11.25) == nil, "nothing within range: no snap")
+	check(G.Nearest(lines, "x", { 1630 }, 11.25) == -10, "the mirror is a guide too")
+
+	-- The Options page: Guides rows.
+	local function Setting(name) return H.settings["XPIEUI_EDITMODE_" .. name] end
+	local function Row(name) return rows["XPIEUI_EDITMODE_" .. name] or rows[name] end
+	local function Visible(name) return Row(name):ShouldShow() end
+	check(Setting("GUIDES_SHOWN").kind == "checkbox" and Setting("GUIDES_SNAP").kind == "checkbox",
+		"Show Guides and Snap to Guides on the page")
+	check(not Visible("GUIDE1_AXIS") and not Visible("Delete Guide 1"), "no guides: no guide rows")
+	H.settingsButtons["Add Vertical Guide"]()
+	H.settingsButtons["Add Horizontal Guide"]()
+	check(db.list[1].axis == "x" and db.list[1].at == 960 and db.list[2].axis == "y" and db.list[2].at == -540,
+		"Add: a guide across the middle of the screen, each way")
+	check(repairs == 2, "the page is told to show the new rows")
+	check(Visible("GUIDE1_AXIS") and Visible("GUIDE1_X") and not Visible("GUIDE1_Y") and Visible("GUIDE1_MIRROR")
+		and Visible("Delete Guide 1"), "a vertical guide's rows: its Position across")
+	check(Visible("GUIDE2_Y") and not Visible("GUIDE2_X"), "a horizontal guide's rows: its Position down")
+	check(Row("GUIDE1_X").parentInit == Row("GUIDE1_AXIS") and Row("Delete Guide 1").parentInit == Row("GUIDE1_AXIS"),
+		"a guide's rows sit indented under it")
+	check(not Visible("GUIDE3_AXIS"), "unused slots stay hidden")
+	check(Setting("GUIDE1_X").options.low == 0 and Setting("GUIDE1_X").options.high == 1920
+		and Setting("GUIDE2_Y").options.low == -1080 and Setting("GUIDE2_Y").options.high == 0,
+		"Position sliders span the screen in pixels")
+	Setting("GUIDE1_X").set(300.4)
+	check(db.list[1].at == 300 and Setting("GUIDE1_X").get() == 300, "Position: whole screen pixels")
+	Setting("GUIDE1_X").set(5000)
+	check(db.list[1].at == 1920, "kept on the screen")
+	Setting("GUIDE1_X").set(300)
+	Setting("GUIDE1_MIRROR").set(true)
+	check(db.list[1].mirror == true and Setting("GUIDE1_MIRROR").get() == true, "Mirror")
+	Setting("GUIDE2_Y").set(-50)
+	Setting("GUIDE2_AXIS").set("x")
+	check(db.list[2].axis == "x" and db.list[2].at == 960, "turned the other way: across the middle again")
+	Setting("GUIDE2_AXIS").set("y")
+	Setting("GUIDE2_Y").set(-50)
+	Setting("GUIDE5_X").set(100)
+	check(db.list[5] == nil, "a hidden row (Defaults, say) never makes a guide")
+	for _ = 3, G.MAX do H.settingsButtons["Add Vertical Guide"]() end
+	check(G.Add("x") == nil and #db.list == G.MAX, ("up to %d guides"):format(G.MAX))
+	for slot = 3, G.MAX do H.settingsButtons[("Delete Guide %d"):format(slot)]() end
+	check(db.list[3] == nil and db.list[2] ~= nil and not Visible("GUIDE3_AXIS"), "Delete: gone, its rows hidden")
+
+	-- Drawn only while Edit Mode is open.
+	G.Refresh()
+	check(not G.container:IsShown() and #G.drawn == 0, "Edit Mode closed: nothing drawn")
+	manager:EnterEditMode()
+	check(G.container:IsShown() and #G.drawn == 3, "Edit Mode open: each guide and the mirror drawn")
+	check(G.drawn[1].strip == 300 and G.drawn[2].strip == 1619 and G.drawn[3].strip == 50,
+		"at their screen pixels")
+	check(G.container:GetParent() == UIParent and rawget(G.container, "system") == nil,
+		"our own frame on UIParent, not an Edit Mode frame")
+	Setting("GUIDE2_Y").set(-60)
+	check(G.drawn[3].strip == 60, "a change shows straight away")
+	Setting("GUIDE2_Y").set(-50)
+	Setting("GUIDES_SHOWN").set(false)
+	check(not G.container:IsShown() and #G.drawn == 0, "Show Guides off: none")
+	Setting("GUIDES_SHOWN").set(true)
+	check(G.container:IsShown(), "back on")
+	manager:Switch(5)
+	check(#G.drawn == 3, "every layout has them (account-wide)")
+	manager:Switch(4)
+	manager:ExitEditMode()
+	check(not G.container:IsShown() and #G.drawn == 0, "Edit Mode closed again: gone")
+	Load()
+	check(XpieUI_EditModeDB.guides.list[1].at == 300 and XpieUI_EditModeDB.guides.list[2].at == -50
+		and XpieUI_EditModeDB.layouts.Mine == nil, "saved account-wide, not per layout; kept after a reload")
+	db = XpieUI_EditModeDB.guides
+	G = H.EM.Guides
+
+	-- Snapping: after Blizzard's drop, onto a guide within range. Guides: X 300 (mirror 1620), Y -50.
+	UIParent.GetEffectiveScale = function() return 0.64 end
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	local frame = NewBar({ left = 290 / 0.9, x = 290 / 0.9 }) -- 290 px from the left, 45 from the top, 180 x 90 px
+	frame.Selection = CreateFrame("Frame")
+	manager.registeredSystemFrames = { frame }
+	manager:EnterEditMode()
+	local function Drag(f)
+		f.Selection.hooks.OnDragStart(f.Selection)
+		if G.container.scripts.OnUpdate then G.container.scripts.OnUpdate(G.container, 0) end
+		local preview = {}
+		for _, drawn in ipairs(G.drawn) do preview[#preview + 1] = drawn.color == G.SNAP_COLOR end
+		f.calls = {}
+		f.Selection.hooks.OnDragStop(f.Selection)
+		return preview
+	end
+	local preview = Drag(frame)
+	check(preview[1] and not preview[2] and preview[3], "while dragged: the guides it would snap to turn red")
+	check(Near(Pixels(frame.o.left), 300) and Near(Pixels(frame.o.y), -50),
+		("dropped near: its left edge and top on the guides (%s, %s)"):format(Pixels(frame.o.left), Pixels(frame.o.y)))
+	check(table.concat(frame.calls, ",") == "ClearFrameSnap,StopMovingOrSizing,BreakFrameSnap,OnSystemPositionChange",
+		"through Edit Mode's own move steps, like typed X/Y: " .. table.concat(frame.calls, ","))
+	check(G.container.scripts.OnUpdate == nil and G.drawn[1].color == G.COLOR, "drag over: preview off")
+	-- Its right edge to the mirror: right at 1610 px.
+	frame.o.left = 1610 / 0.9 - 200
+	Drag(frame)
+	check(Near(Pixels(frame.o.left + frame.o.width), 1620), "right edge onto the mirror line")
+	-- Already there: no move.
+	Drag(frame)
+	check(#frame.calls == 0, "already on the guide: left alone")
+	-- Out of range: Blizzard's drop stands.
+	frame.o.left, frame.o.top = 1000 / 0.9, 1200 - 500 / 0.9
+	Drag(frame)
+	check(#frame.calls == 0, "no guide in range: not moved")
+	-- Blizzard snapped it to another frame: that stays.
+	frame.o.left = 290 / 0.9
+	frame.o.rel = CreateFrame("Frame")
+	Drag(frame)
+	check(#frame.calls == 0, "snapped to another frame by Edit Mode: left alone")
+	frame.o.rel = UIParent
+	-- Only with Edit Mode's own Snap on, Snap to Guides on, guides shown, out of combat.
+	snapOn = false
+	Drag(frame)
+	check(#frame.calls == 0, "Edit Mode's Snap off: no snapping")
+	snapOn = true
+	Setting("GUIDES_SNAP").set(false)
+	preview = Drag(frame)
+	check(#frame.calls == 0 and not preview[1], "Snap to Guides off: no snapping, no preview")
+	Setting("GUIDES_SNAP").set(true)
+	Setting("GUIDES_SHOWN").set(false)
+	Drag(frame)
+	check(#frame.calls == 0, "guides hidden: no snapping")
+	Setting("GUIDES_SHOWN").set(true)
+	H.combat = true
+	Drag(frame)
+	check(#frame.calls == 0, "in combat: never moves")
+	H.combat = false
+	frame.isLocked = true
+	Drag(frame)
+	check(#frame.calls == 0, "a frame that can't move: left alone")
+	frame.isLocked = false
+	Drag(frame)
+	check(Near(Pixels(frame.o.left), 300), "and snaps again once allowed")
+	manager:ExitEditMode()
+	check(not G.container:IsShown(), "Edit Mode closed: no guides")
+
+	dialog:Hide()
+	_G.EditModeManagerFrame, _G.SettingsInbound = nil, nil
+	for k, fn in pairs(originals) do Settings[k] = fn end
+	_G.CreateSettingsButtonInitializer = originalButton
+	UIParent.GetEffectiveScale = nil
+end
+
 -- XpieUI: Core too old ----------------------------------------------------------------------------
 -- Core.lua's libs list covers every XpieUI:Lib lookup, and every file after Core.lua stops (guard)
 -- before its first lookup.

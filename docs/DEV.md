@@ -551,6 +551,69 @@ Source: `Blizzard_EditMode/Shared/EditModeSettingDisplayInfo.lua`; the row order
 
 ---
 
+## 9. Snapping and guide lines (DESIGN §8.13)
+
+### How Edit Mode snaps (12.1.7)
+- **The manager** is a plain global table, `EditModeMagnetismManager` (`Blizzard_EditMode/Shared/EditModeUtil.lua:112`). It keeps:
+  - `magneticFrames`: the Edit Mode frames you can snap to (`RegisterFrame`/`UnregisterFrame`, `:141-147`);
+  - `magneticGridLines = { horizontal = {}, vertical = {} }`, keyed by the grid's line textures, with each line's screen coordinate as the value (`RegisterGrid`/`UnregisterGrid`/`RegisterGridLine`, `:149-163`);
+  - the screen's sides and center, from `UIParent:GetRect()` (`UpdateTopLevelParentPoints`, `:123-133`, run from a post-hook on `UpdateUIParentPosition`, `:114`);
+  - `magnetismRange = 8`, compared as `distance * UIParent:GetEffectiveScale()` (`:119-121, 191-195`). That is 8 × H/768 screen pixels (11.25 px at 1080p).
+- **Grid lines:** the grid exists only while Show Grid is on. `EditModeGridMixin:UpdateGrid` calls `RegisterGrid()` (a new, empty table each time), then each line's `SetupLine` calls `RegisterGridLine(self, vertical, offset)` (`EditModeManager.lua:1787-1834`; `EditModeTemplates.lua:178-188`). Hiding the grid calls `UnregisterGrid()` (`EditModeManager.lua:1777-1780`). The grid redraws on `DISPLAY_SIZE_CHANGED`, `UI_SCALE_CHANGED` and `UpdateUIParentPosition` (`:1769-1775`).
+- **What a drop snaps to:** `GetMagneticFrameInfoOptions` (`EditModeUtil.lua:361-437`):
+  - checks every eligible frame, plus UIParent;
+  - for UIParent, `FindClosestGridLine` (`:245-297`) checks the screen's sides and center (`:205-224`), then every grid line, against the dragged frame's left, right and center (or top, bottom and center). It uses `GetScaledSelectionSides` and `GetScaledSelectionCenter`, the Selection frame's rect × the frame's scale (`EditModeSystemTemplates.lua:590-609`);
+  - corner snaps come first; two grid or screen snaps (one each way) are both applied; otherwise the closer one wins (`GetMagneticFrameInfos`, `EditModeUtil.lua:444-463`).
+- **The drop:** `EditModeSystemMixin:OnDragStop` (`EditModeSystemTemplates.lua:906-917`, reached from the Selection frame's `OnDragStop`, `:3403-3405`, `EditModeSystemTemplates.xml:29`) calls `ClearSnapPreviewFrame`, `StopMovingOrSizing`, then `ApplyMagnetism` if `IsSnapEnabled()`, then `OnSystemPositionChange`. `ApplyMagnetism` calls `SnapToFrame(info)`, which re-anchors the frame to `info.frame` (another Edit Mode frame, or UIParent for the grid and the screen) (`EditModeUtil.lua:465-472`; `EditModeSystemTemplates.lua:770-776`).
+- **Preview lines:** while dragging, the manager's `OnUpdate` calls `RefreshSnapPreviewLines` (`EditModeManager.lua:84-87, 1116-1137`), which runs `GetMagneticFrameInfos` on the dragged frame and draws red `MagnetismPreviewLineTemplate` lines (`EditModeTemplates.xml:181-183`; `EditModeTemplates.lua:190-260`) in `MagnetismPreviewLinesContainer`, HIGH strata (`EditModeManager.xml:55-63`).
+
+### Can our guides join it without taint? No.
+Each way in needs a Blizzard table to hold our values, and secure code then reads them during a drop:
+1. **Adding entries to `magneticGridLines.vertical`/`horizontal`**, directly or by calling `RegisterGridLine` from our code, writes Blizzard's table. The table also exists only while the grid is shown, and `UpdateGrid` replaces it on every redraw, so ours would vanish.
+2. **Registering a frame of ours** with `RegisterFrame` writes `magneticFrames`. Eligibility then calls our frame's `GetFrameMagneticEligibility`, `GetScaledSelectionSides`, `IsToTheLeftOfFrame` and so on (`EditModeUtil.lua:165-185, 376-414`). These would be our functions, run inside the secure drop.
+3. **Either way**, `OnDragStop` reads a value we wrote. The rest of the drop runs tainted: `SnapToFrame`'s `SetPoint`, then `OnSystemPositionChange`, then `UpdateActionBarLayout`, which calls `SetPoint`/`SetScale` on the action bars (§2, §7). That is the action-bar taint the project rules forbid.
+
+### What we built instead (our own snap)
+After Blizzard's drop is done, a frame dropped within range of a guide is moved onto it through **`Position.Move`**. This is the same path, and the same accepted risk, as typed X/Y and Nudge (DESIGN §7.4, §2 here). Details:
+- **The hook:** `frame.Selection:HookScript("OnDragStop", …)` on each frame in `EditModeManagerFrame.registeredSystemFrames` (read only, `EditModeManager.lua:220-222`). It's hooked on every `EnterEditMode`, so systems registered later are covered; Edit Mode can't be entered in combat, so the hooks are added out of combat. A script hook runs after Blizzard's own handler, so Blizzard's drop (its magnetism and its save) has already run, untouched.
+- **When it snaps:** only while
+  - Edit Mode's own Snap is on (`IsSnapEnabled()`, a getter, `EditModeManager.lua:1099-1101`);
+  - Show Guides and Snap to Guides are on;
+  - the frame can move (`CanBeMoved`) and we're not in combat (`Position.CanMove`).
+- **What snaps:** the frame's left, center or right to a vertical guide, and its top, middle or bottom to a horizontal one, each way separately, within Edit Mode's own range (8 × H/768 px). Mirrors count as guides.
+  - Edges are measured from the frame itself (`GetLeft`/`GetRight`/`GetTop`, as `Position.Pinned` and `BreakFrameSnap` do), not the Selection rect. That way a guide's number is the frame's X/Y in our Position row.
+- **Blizzard's snap wins.** If `ApplyMagnetism` snapped the frame to another Edit Mode frame (its first anchor isn't UIParent), we leave it, so it keeps following its partner. Grid and screen-edge snaps are anchored to UIParent, so a guide in range takes over from them.
+- **Preview:** while dragging (a `HookScript("OnDragStart")`, then our own frame's `OnUpdate`), the guides it would snap to turn the preview's red. Known gap: during the drag we can't tell whether Blizzard will snap the frame to another frame instead, so a guide can show red for a drop that Blizzard's frame snap then keeps.
+- **Taint:** no Blizzard table is written, and no method is replaced. The only Blizzard calls are the getters above plus `Position.Move`'s mirror of `ProcessMovementKey`, which runs insecure, exactly as a Nudge click does. **Verify in game** with the §2 tests (drag a bar onto a guide, Save, exit, then fight), as for typed X/Y.
+
+**As built (§8.13 guides, branch `guides`):** `Guides.lua`.
+- **Where they're managed:** the Edit Mode page in Options > AddOns, under a **Guides** header, built with Core's Settings lib. The rows:
+  - Show Guides and Snap to Guides (both on by default);
+  - Add Vertical Guide and Add Horizontal Guide (each adds a guide across the middle of the screen);
+  - then, for each guide: **Guide N** (Vertical or Horizontal), and indented under it Position (a slider in screen pixels), Mirror, and Delete Guide N.
+  - Up to 10 guides, in fixed slots. A slot's rows show only while it holds a guide. This uses Blizzard's `AddShownPredicate` and `SetParentInitializer` on the initializers Core returns (`Blizzard_Settings.lua:96-115`; `Blizzard_SettingControls.lua:139-150, 299-301`).
+  - After Add or Delete we call `SettingsInbound.RepairDisplay()`, Blizzard's inbound call that has the panel re-check which rows show (`Blizzard_SettingsInbound.lua:59, 156-159, 259-260`; `Blizzard_SettingsList.lua:106-130`). A setting change does this by itself (`Blizzard_SettingsPanel.lua:785-798`).
+- **Why not Edit Mode's main window:**
+  - `EditModeManagerFrame` is a `ResizeLayoutFrame` that measures every shown child (`EditModeManager.xml:4-10`; `LayoutFrame.lua:495-536`).
+  - Its account settings sit at a fixed `y = -160` under the grid row (`EditModeManager.xml:133-140`), so nothing can go "under the grid settings" without re-anchoring Blizzard's frames.
+  - Save and Revert are anchored to its bottom (`:543-552`), and it re-lays itself out on show and on the expander (`EditModeManager.lua:128-137, 2931-2950`).
+  - A growing list of guides there would need us to resize Blizzard's window as Dialog.lua does, with more moving parts, and none of it could be checked without the game.
+  - Xpie had already put the other account-wide setting (fade while dragging) on our page for the same reason.
+- **Positions:** a vertical guide's position is screen pixels from the screen's left edge; a horizontal one's is screen pixels from its top, negative going down. These are the same numbers as the Position row's X and Y (Position.lua), so a frame typed to X 300 sits on a guide at 300. The mirror is at `width − x` or `−height − y`.
+- **Drawing:**
+  - one texture per line on our own frame: a UIParent child at HIGH strata (as Blizzard's preview lines), which takes no mouse;
+  - shown only while Edit Mode is open (post-hooks on `EnterEditMode`/`ExitEditMode`, `editModeActive`, as in HideBars.lua);
+  - redrawn on `UI_SCALE_CHANGED` and `DISPLAY_SIZE_CHANGED`;
+  - each line is one screen pixel wide; a mirror is drawn on the inner side of its spot, so the pair is symmetrical;
+  - the color is a light blue of ours, chosen to stand apart from Blizzard's grid. `EDIT_MODE_GRID_LINE_COLOR` isn't in our sparse clone, so its value is unknown.
+- **Saved:** account-wide, in `guides = { shown, snap, list = { [slot] = { axis, at, mirror } } }` (Core.lua's `DEFAULTS`; Core's DB fills it in for older saved data, so there's no schema bump).
+- **To check in game:**
+  - Can the Options page be opened while Edit Mode is open? If it can, guides show live as you edit them. If not, you edit them on the page, then open Edit Mode to see them.
+  - Do lines land on whole pixels at UI scales 0.64 and 0.71?
+  - Does the light blue read well over the grid?
+
+---
+
 ## Decisions for Xpie
 
 **Decided (Xpie, 2026-12-22), recorded in DESIGN §7.4–7.8:**

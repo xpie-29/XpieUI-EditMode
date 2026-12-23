@@ -132,6 +132,7 @@ A survey of Edit Mode addons on CurseForge (Dec 2026) found four gaps that fit t
     - **Saving:** account-wide, applied to every layout.
     - **Source check first:** how Edit Mode's magnetism manager collects snap lines, and whether extra lines can be added without taint (DEV.md). If they can't, guides stay visual only, with no snapping, and Xpie is told before building.
     - Credit: Edit Mode Guide Lines.
+    - **Status (2026-12-22, branch `guides`, awaiting Xpie's in-game test and decisions):** built on the Options > AddOns page, not Edit Mode's main window. The source check found guides **can't** join Edit Mode's own magnetism without taint (DEV.md §9), so they snap through our own move path after Blizzard's drop instead. Xpie decides whether to keep that snapping.
 14. **Hide the settings dialog while dragging.**
     - While a frame is being dragged in Edit Mode, its settings dialog fades out and comes back when the drag ends, so you can see what's under it. This changes only the dialog's transparency; never hide or move it.
     - A checkbox on Edit Mode's main window, **on by default**.

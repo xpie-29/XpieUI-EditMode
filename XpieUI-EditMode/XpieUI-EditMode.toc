@@ -18,4 +18,5 @@ BarFade.lua
 Chat.lua
 ChatExtras.lua
 HideBars.lua
+Guides.lua
 Options.lua
