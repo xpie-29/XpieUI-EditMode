@@ -8,7 +8,7 @@
 
 Build a pixel-perfect layout using **only the game's own UI**, by enhancing Blizzard's Edit Mode instead of replacing it. Someone who cares about the details gets:
 - exact placement, no more relying on snapping and drag-and-drop;
-- a strata (layer) setting on every frame;
+- a strata (layer) setting on the action bars, and the gryphons behind or in front (§7.9);
 - size ranges smaller or larger than Blizzard allows, where it matters;
 - a few missing switches (chat buttons, chat clamping, …).
 
@@ -26,7 +26,7 @@ Build a pixel-perfect layout using **only the game's own UI**, by enhancing Bliz
 | **X / Y readout and entry** | Shows the selected frame's offset from its anchor **in screen pixels** (§7). Until a frame's first edit, the readout names its current anchor (e.g. the Player Frame). Typed X/Y is measured from the screen's top-left (§7.6). Type an exact X or Y and press Enter. Converted to Edit Mode's own units when saved. |
 | **Nudge** | Arrow buttons in our rows: 1 px, or 10 px with Shift-click. The arrow keys stay Blizzard's own nudge (§7.5). |
 | **Center** | Center horizontally, vertically or both. |
-| **Strata** | A dropdown on **every** frame (Xpie: all frames; users fix any overlaps themselves): BACKGROUND, LOW, MEDIUM, HIGH, DIALOG and "Default" (Blizzard's own) (§7). Also a frame level number. A "Restore default" button. |
+| **Strata** | **Action bars only** (§7.9: Bars 1–8, Stance, Pet, Possess): a dropdown with BACKGROUND, LOW, MEDIUM, HIGH, DIALOG and "Default" (Blizzard's own) (§7). Also a frame level number. A "Restore default" button. Action Bar 1 also gets **Gryphons: In front / Behind other bars** (§4). |
 | **Reset** | No reset of our own (§7.7): Blizzard's "Reset To Default Position" resets position, and the strata row's "Restore default" resets strata and level. |
 
 **How it saves:**
@@ -48,9 +48,9 @@ Build a pixel-perfect layout using **only the game's own UI**, by enhancing Bliz
 
 1. **Extra rows** inside Edit Mode's settings dialog for the selected frame, shown and hidden with it. X/Y readout only.
 2. **Placement:** typed X/Y, nudge, center, reset, through Edit Mode's save path.
-3. **Strata and level** on every frame, saved per layout, combat-safe.
+3. **Strata and level** on the action bars, plus Action Bar 1's gryphons behind or in front (§7.9), saved per layout, combat-safe.
 4. **Chat:** button toggles and unclamping.
-5. **Action Bar 1 art order**, if it applies in retail.
+5. ~~Action Bar 1 art order~~: folded into step 3 (§7.9).
 6. **Extended ranges and extra settings,** frame by frame from the inventory (§6).
 
 Each step is one branch and pull request. Test each one in game with a second Edit Mode layout, to prove the per-layout saving works.
@@ -102,3 +102,9 @@ Settled after the 12.1.7 source check (`docs/DEV.md`, "Decisions for Xpie"), Xpi
    - **Keys:** our per-layout data is keyed by layout name. Character layouts get the character in front (`char:<Name-Realm>:<layout>`).
    - **Following Blizzard:** we follow rename, delete and copy, so settings move, go away or duplicate with their layout. A rename made while this addon is disabled orphans that layout's settings.
    - **Presets:** our strata and level rows are **disabled on preset layouts** (Modern, Classic, Gamepad), with a note to copy the layout first, as Blizzard does for its own settings there.
+
+Changed by Xpie, 2026-12-22, before step 3:
+
+9. **Strata only where it matters: the action bars.** The strata dropdown and frame level are on Action Bars 1–8, the Stance Bar, the Pet Bar and the Possess Bar, and on no other frame (this replaces "every frame" in §3). Action Bar 1 also gets **Gryphons: In front** (Blizzard's default) **/ Behind other bars**. In retail the gryphons (wyverns for the Horde) are part of Action Bar 1, not their own Edit Mode frame. This is DESIGN §4's Action Bar 1 art option, so build step 5 is folded into step 3.
+10. **Bar 1's look on any bar.** Every action bar (2–8, Stance, Pet, Possess) gets an option to add Action Bar 1's border art and button backgrounds (the button slots), so it matches Bar 1. Behavior reference: XpieUI-Forever's "Normal look" panel (`XpieUI/Core/ActionBars.lua`). Gryphons stay Bar 1's own.
+11. **Padding down to 0.** Blizzard's Padding slider on action bars stops at 2 (`EditModeSettingDisplayInfo.lua:83-88`, min 2, max 10). Our row allows 0 and 1, per layout, on top of Blizzard's, as §4's "wider ranges" describes. This is the first piece of step 6. The source check comes first: padding is a field Blizzard's secure bar layout reads (`buttonPadding`, `EditModeSystemTemplates.lua:1103-1110`), so how to set it without taint must be found before building.
