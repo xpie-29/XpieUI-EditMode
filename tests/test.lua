@@ -1198,6 +1198,58 @@ do
 	_G.GetCursorInfo = nil
 end
 
+-- §8.14: the settings dialog fades while a frame is dragged ---------------------------------------
+do
+	NewEditMode()
+	-- Edit Mode's drag (EditModeSystemMixin:OnDragStart / OnDragStop call these two).
+	function manager:SetSnapPreviewFrame(f) self.snapPreviewFrame = f end
+	function manager:ClearSnapPreviewFrame() self.snapPreviewFrame = nil end
+	function manager:ExitEditMode() self.editModeActive = false end
+	Load()
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	dialog.alpha = 1
+	function dialog:SetAlpha(a) self.alpha = a end
+	function dialog:GetAlpha() return self.alpha end
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	local DF = H.EM.DialogFade
+	check(XpieUI_EditModeDB.fadeDialog == true and DF.IsOn(), "on by default")
+	dialog:AttachToSystemFrame(bars[2])
+	dialog:Show()
+	manager:SetSnapPreviewFrame(bars[2])
+	DF.Step(DF.FADE_TIME / 2)
+	check(dialog.alpha > 0 and dialog.alpha < 1, "fading out while dragging")
+	DF.Step(DF.FADE_TIME)
+	check(dialog.alpha == DF.FADED and dialog:IsShown(), "faded, never hidden")
+	manager:ClearSnapPreviewFrame()
+	DF.Step(DF.FADE_TIME)
+	check(dialog.alpha == 1, "dropped: back")
+	-- Leaving Edit Mode mid-drag: fully shown next time.
+	manager:SetSnapPreviewFrame(bars[2])
+	DF.Step(nil)
+	dialog:Hide()
+	manager:ExitEditMode()
+	check(dialog.alpha == 1, "Edit Mode closed mid-drag: back to full")
+	-- Off (Options page): no fade.
+	dialog:Show()
+	DF.SetOn(false)
+	check(XpieUI_EditModeDB.fadeDialog == false, "the setting saved")
+	manager:SetSnapPreviewFrame(bars[2])
+	DF.Step(nil)
+	check(dialog.alpha == 1, "off: never fades")
+	manager:ClearSnapPreviewFrame()
+	-- Turned off mid-drag: back at once.
+	DF.SetOn(true)
+	manager:SetSnapPreviewFrame(bars[2])
+	DF.Step(nil)
+	DF.SetOn(false)
+	DF.Step(nil)
+	check(dialog.alpha == 1, "turned off mid-drag: back")
+	DF.SetOn(true)
+	dialog:Hide()
+	_G.EditModeManagerFrame = nil
+end
+
 -- XpieUI: Core too old ----------------------------------------------------------------------------
 -- Core.lua's libs list covers every XpieUI:Lib lookup, and every file after Core.lua stops (guard)
 -- before its first lookup.

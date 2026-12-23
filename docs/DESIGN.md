@@ -134,7 +134,7 @@ A survey of Edit Mode addons on CurseForge (Dec 2026) found four gaps that fit t
     - Credit: Edit Mode Guide Lines.
 14. **Hide the settings dialog while dragging.**
     - While a frame is being dragged in Edit Mode, its settings dialog fades out and comes back when the drag ends, so you can see what's under it. This changes only the dialog's transparency; never hide or move it.
-    - A checkbox on Edit Mode's main window, **on by default**.
+    - A checkbox, **on by default**. ~~On Edit Mode's main window~~: on our Options > AddOns page instead (Xpie, 2026-12-22; the main window has no free room).
     - Idea: a player's request on Blizzard's forums; no addon does it.
 15. **Snap to screen edge.**
     - **Where:** buttons in our placement rows: Left, Right, Top and Bottom edge.
