@@ -408,6 +408,195 @@ do
 	dialog:Hide()
 end
 
+-- Step 3: the action bars' strata and level, and the gryphons -----------------------------------
+_G.Enum = _G.Enum or {}
+Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3 }
+Enum.EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 }
+_G.UnitName = function() return "Xpie" end
+_G.GetNormalizedRealmName = function() return "Realm" end
+_G.CopyTable = function(t)
+	local copy = {}
+	for k, v in pairs(t) do copy[k] = type(v) == "table" and CopyTable(v) or v end
+	return copy
+end
+
+-- An action bar: index (Enum.EditModeActionBarSystemIndices), Blizzard's strata MEDIUM and the level
+-- given. UpdateFrameStrata is Blizzard's (ActionBar.lua:198-200): TOOLTIP while a spell is dragged.
+local function MakeBar(index, level)
+	local bar = { system = 0, systemIndex = index, strata = "MEDIUM", level = level or 1, sets = 0 }
+	function bar:GetFrameStrata() return self.strata end
+	function bar:SetFrameStrata(s) self.strata = s; self.sets = self.sets + 1 end
+	function bar:GetFrameLevel() return self.level end
+	function bar:SetFrameLevel(n) self.level = n; self.sets = self.sets + 1 end
+	function bar:UpdateFrameStrata(dragging) self:SetFrameStrata(dragging and "TOOLTIP" or "MEDIUM") end
+	return bar
+end
+
+local bars = {}
+for _, index in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13 }) do bars[index] = MakeBar(index, index == 1 and 50 or 1) end
+local caps = MakeBar(nil, 100)
+caps.system, caps.systemIndex = nil, nil
+bars[1].EndCaps = caps
+
+-- Edit Mode's manager (the stand-in): the layouts and what our hooks follow (EditModeManager.lua).
+local manager = { layoutInfo = { activeLayout = 4, layouts = {
+	{ layoutName = "Modern", layoutType = 0 }, { layoutName = "Classic", layoutType = 0 },
+	{ layoutName = "Gamepad", layoutType = 0 }, { layoutName = "Mine", layoutType = 1 },
+	{ layoutName = "Other", layoutType = 1 }, { layoutName = "Mine", layoutType = 2 },
+} } }
+function manager:GetActiveLayoutInfo() return self.layoutInfo.layouts[self.layoutInfo.activeLayout] end
+function manager:GetRegisteredSystemFrame(system, index) return system == 0 and bars[index] or nil end
+function manager:UpdateLayoutInfo(info) self.layoutInfo = info end
+function manager:RenameLayout(index, name) self.layoutInfo.layouts[index].layoutName = name end
+function manager:DeleteLayout(index) table.remove(self.layoutInfo.layouts, index) end
+function manager:CreateNewLayoutFromDialog(d)
+	local info = CopyTable(d:GetLayoutInfo())
+	info.layoutName, info.layoutType = d:GetEditBoxText(), d:GetDesiredLayoutType()
+	table.insert(self.layoutInfo.layouts, info)
+end
+-- Picking a layout: Blizzard reloads layouts, which comes through UpdateLayoutInfo.
+function manager:Switch(index)
+	self.layoutInfo.activeLayout = index
+	self:UpdateLayoutInfo(self.layoutInfo)
+end
+
+do
+	local EM, D, S = H.EM, H.EM.Dialog, H.EM.Strata
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end -- step 0's sample
+	_G.EditModeManagerFrame = manager
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	check(S.ready, "hooked into Edit Mode's layouts")
+	-- Which controls are on (the harness's frames don't keep it).
+	for _, c in ipairs({ S.strataDropdown, S.levelBox, S.restoreButton, S.gryphonDropdown }) do
+		c.SetEnabled = function(self, on) self.enabled = on end
+	end
+	-- Picks `text` in a dropdown's menu, as the player would.
+	local function Pick(dropdown, text)
+		local radios = {}
+		dropdown.menu(dropdown, { CreateRadio = function(_, t, isSelected, setSelected)
+			radios[t] = { isSelected = isSelected, set = setSelected }
+		end })
+		assert(radios[text], "no menu entry " .. text)
+		radios[text].set()
+		return radios
+	end
+	local function Shown(row) return row:IsShown() end
+	local strataRow, levelRow, gryphonRow, noteRow
+	for _, row in ipairs(D.rows) do
+		if row.spec.label == "Strata" then strataRow = row
+		elseif row.spec.label == "Frame Level" then levelRow = row
+		elseif row.spec.label == "Gryphons" then gryphonRow = row
+		elseif row.spec.label == nil then noteRow = row end
+	end
+
+	-- Only the action bars get these rows.
+	dialog:AttachToSystemFrame(MakeSystemFrame({ point = "CENTER", x = 0, y = 0, scale = 1 }))
+	local small = D.height
+	check(not Shown(strataRow) and not Shown(levelRow) and not Shown(gryphonRow), "not on other frames")
+	local bar2 = bars[2]
+	dialog:AttachToSystemFrame(bar2)
+	check(Shown(strataRow) and Shown(levelRow) and not Shown(gryphonRow) and not Shown(noteRow),
+		"Action Bar 2: strata and level, no gryphons")
+	check(D.height == small + 2 * 34, "our rows grow by two: " .. tostring(D.height - small))
+	check(S.strataDropdown.enabled and S.levelBox.enabled, "on in an account layout")
+	check(bar2.sets == 0, "a bar with no setting of ours is never touched")
+
+	-- Strata and level, saved for this layout and bar.
+	local radios = Pick(S.strataDropdown, "High")
+	check(bar2.strata == "HIGH", "picking High puts the bar in HIGH")
+	check(XpieUI_EditModeDB.layouts.Mine["0:2"].strata == "HIGH", "saved under the layout and the bar's key")
+	check(radios.High.isSelected() and not radios.Default.isSelected(), "the menu shows High as chosen")
+	Type(S.levelBox, "30")
+	check(bar2.level == 30 and XpieUI_EditModeDB.layouts.Mine["0:2"].level == 30, "typed frame level 30")
+	check(S.restoreButton.enabled, "Restore default is on once something is set")
+
+	-- Blizzard's spell-grid reset: the drag raise is left alone, ours comes back after.
+	bar2:UpdateFrameStrata(true)
+	check(bar2.strata == "TOOLTIP", "Blizzard's raise while a spell is dragged is left alone")
+	bar2:UpdateFrameStrata(false)
+	check(bar2.strata == "HIGH", "when Blizzard drops it to MEDIUM, ours comes back")
+
+	-- Another layout: Blizzard's own; back again: ours.
+	manager:Switch(5)
+	check(bar2.strata == "MEDIUM" and bar2.level == 1, "another layout: Blizzard's strata and level")
+	manager:Switch(4)
+	check(bar2.strata == "HIGH" and bar2.level == 30, "back to the layout: ours again")
+
+	-- A character layout with the same name keeps its own settings.
+	manager:Switch(6)
+	check(bar2.strata == "MEDIUM", "a character layout named like an account one starts on Blizzard's")
+	Pick(S.strataDropdown, "Low")
+	check(XpieUI_EditModeDB.layouts["char:Xpie-Realm:Mine"]["0:2"].strata == "LOW"
+		and XpieUI_EditModeDB.layouts.Mine["0:2"].strata == "HIGH", "saved under char:<Name-Realm>:<layout>")
+	manager:Switch(4)
+
+	-- Restore default: strata and level only.
+	S.restoreButton.scripts.OnClick(S.restoreButton)
+	check(bar2.strata == "MEDIUM" and bar2.level == 1, "Restore default: Blizzard's strata and level")
+	check(XpieUI_EditModeDB.layouts.Mine == nil, "and nothing left saved for it")
+	Pick(S.strataDropdown, "High")
+
+	-- Presets: off, with the note.
+	manager:Switch(1)
+	dialog:AttachToSystemFrame(bar2)
+	check(not S.strataDropdown.enabled and not S.levelBox.enabled, "off on a preset layout")
+	check(Shown(noteRow) and noteRow.Label:GetText() == "Copy this layout to change these settings.", "with the note")
+	check(not S.Set(bar2, "strata", "LOW") and XpieUI_EditModeDB.layouts.Modern == nil, "and nothing saved there")
+	manager:Switch(4)
+	check(not Shown(noteRow), "no note on an account layout")
+
+	-- Combat: saved now, applied when it ends, and said so.
+	H.combat = true
+	H.Event("PLAYER_REGEN_DISABLED")
+	Pick(S.strataDropdown, "Dialog")
+	check(XpieUI_EditModeDB.layouts.Mine["0:2"].strata == "DIALOG" and bar2.strata == "HIGH", "in combat: saved, not applied")
+	check(Shown(noteRow) and noteRow.Label:GetText() == "Applies after combat", "says it applies after combat")
+	H.combat = false
+	H.Event("PLAYER_REGEN_ENABLED")
+	check(bar2.strata == "DIALOG", "applied once combat ends")
+	check(not Shown(noteRow), "and the note goes")
+
+	-- The gryphons: Action Bar 1 only; behind = one strata below the lowest bar.
+	dialog:AttachToSystemFrame(bars[1])
+	check(Shown(gryphonRow), "Action Bar 1 has the gryphon row")
+	check(caps.sets == 0, "the gryphons are never touched until asked")
+	Pick(S.gryphonDropdown, "Behind other bars")
+	check(caps.strata == "LOW", "behind: one below MEDIUM, the lowest bar")
+	Pick(S.strataDropdown, "Background")
+	check(bars[1].strata == "BACKGROUND" and caps.strata == "BACKGROUND", "Bar 1 at the bottom: as low as it goes")
+	Pick(S.strataDropdown, "Default")
+	check(caps.strata == "LOW", "Bar 1 back to MEDIUM: the gryphons follow")
+	Pick(S.gryphonDropdown, "In front")
+	check(caps.strata == "MEDIUM", "in front: with their bar again")
+	check(S.Below("BACKGROUND") == "BACKGROUND" and S.Below("HIGH") == "MEDIUM", "one below")
+
+	-- Following Blizzard's layouts: rename, copy, delete (DESIGN §7.8).
+	manager:RenameLayout(4, "Renamed")
+	check(XpieUI_EditModeDB.layouts.Renamed["0:2"].strata == "DIALOG" and XpieUI_EditModeDB.layouts.Mine == nil,
+		"rename: the settings follow")
+	local copyDialog = {
+		GetLayoutInfo = function() return manager.layoutInfo.layouts[4] end,
+		GetEditBoxText = function() return "Copy" end,
+		GetDesiredLayoutType = function() return 1 end,
+	}
+	manager:CreateNewLayoutFromDialog(copyDialog)
+	check(XpieUI_EditModeDB.layouts.Copy["0:2"].strata == "DIALOG", "copy: the copy gets them too")
+	XpieUI_EditModeDB.layouts.Copy["0:2"].strata = "LOW"
+	check(XpieUI_EditModeDB.layouts.Renamed["0:2"].strata == "DIALOG", "a copy, not the same table")
+	manager:UpdateLayoutInfo(manager.layoutInfo)
+	manager:DeleteLayout(7)
+	check(XpieUI_EditModeDB.layouts.Copy == nil and XpieUI_EditModeDB.layouts.Renamed ~= nil, "delete: its settings go")
+
+	dialog:Hide()
+
+	-- A /reload: the bars start as Blizzard made them, and ours is put back at login.
+	for _, bar in pairs(bars) do bar.strata, bar.sets = "MEDIUM", 0 end
+	Load()
+	check(H.EM.Strata.ready and bars[2].strata == "DIALOG", "after a reload, the bar is put back from saved data")
+	check(bars[3].sets == 0, "and bars with no setting are still untouched")
+	_G.EditModeManagerFrame = nil
+end
+
 -- XpieUI: Core too old ----------------------------------------------------------------------------
 -- Core.lua's libs list covers every XpieUI:Lib lookup, and every file after Core.lua stops (guard)
 -- before its first lookup.

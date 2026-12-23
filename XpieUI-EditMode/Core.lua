@@ -12,8 +12,9 @@
 local ADDON_NAME, ns = ...
 
 -- XpieUI_EditModeDB. Core's DB lib fills in defaults and keeps the schema in db.schemaVersion.
---   layouts[layoutName][systemKey] = { strata = "HIGH", level = 5, extra = { ... } }
---     systemKey: Edit Mode's system ID and index ("<system>-<index>"); positions are never stored here.
+--   layouts[layoutKey][systemKey] = { strata = "HIGH", level = 5, gryphons = "behind" }   (Strata.lua)
+--     layoutKey: the layout's name, "char:<Name-Realm>:<name>" for character layouts (DESIGN.md §7.8)
+--     systemKey: Edit Mode's system ID and index ("<system>:<index or 0>"); positions are never stored here.
 --   chat.hide[button] = true    a button around the chat panel is hidden (account-wide)
 --   chat.unclamped              the chat frame may sit partly off screen (only while its buttons are hidden)
 local DEFAULTS = {
@@ -30,7 +31,7 @@ local EM = XpieUI:NewAddon("editmode", {
 	needs = 1, -- XpieUI.API 1 is the first core
 	-- Every XpieUI: Core lib these files look up, at the version they need (a test keeps this in step).
 	-- Missing one, or a lib too old: the addon stays off (with /xui debug on, a debug line says why).
-	libs = { Addon = 3, Locale = 1, Settings = 2 },
+	libs = { Addon = 3, Keys = 1, Locale = 1, Settings = 2 }, -- Keys: XpieUI:RunOutOfCombat
 	savedVariables = "XpieUI_EditModeDB",
 	defaults = DEFAULTS,
 	schema = SCHEMA,

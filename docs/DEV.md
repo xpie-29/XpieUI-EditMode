@@ -403,7 +403,15 @@ The formula above, using `P`, covers all of these.
   - Because EndCaps (level 100) is above MultiBars (default levels, below 100), any bar moved over the gryphons is drawn **under** them, except for button text at level 500.
   - Whether the atlas has visible pixels in that 9-unit strip, and the actual runtime frame levels, need checking in game (`/fstack`, `/dump MultiBarBottomLeft:GetFrameLevel()`).
 
-**For us:** step 5 applies in retail.
+**As built (step 3, `strata`; DESIGN §7.9 folded step 5 in):** `Strata.lua`.
+- **Only bars with a setting are touched.** Blizzard's own strata and level are read the first time we change a bar (or the end caps), and put back on Restore default or in a layout without a setting.
+- **The spell-grid reset:** a post-hook on each bar's `UpdateFrameStrata` (`Shared/ActionBar.lua:198-200`) re-applies ours, but never while the bar is at TOOLTIP (Blizzard's raise while a spell is dragged).
+- **Gryphons "Behind other bars":** `EndCaps:SetFrameStrata` goes one strata below the lowest action bar. A lower frame level was ruled out: Blizzard puts the Assisted Combat glow at `GetEndCapsFrameLevel() + 1` on load and on every `PLAYER_ENTERING_WORLD` (`Shared/ActionButton.lua:1984, 2007`; `Shared/MainActionBar.lua:155-157`), so a lower level would sink the glow under the buttons.
+- **Layouts are followed with post-hooks on the manager.** `UpdateLayoutInfo` (login, switch, revert) re-applies. `RenameLayout` moves our entry, using the index→key list remembered before. `DeleteLayout` drops entries whose layout is gone. `CreateNewLayoutFromDialog` copies from `dialog:GetLayoutInfo()`, which still holds the *source* layout after Blizzard's `CopyTable` (`Shared/EditModeManager.lua:1253-1256`).
+- **Combat:** all applying goes through `XpieUI:RunOutOfCombat` (tag `editmode.strata.all`). The note row says "Applies after combat" while something waits.
+- **Still to check in game:** whether `MainActionBar.EndCaps` is protected; whether `SetFrameLevel` on a bar carries its buttons along; and whether the Action Bar dialog, now 2–3 rows taller, still fits.
+
+**For us (as first planned):** step 5 applies in retail.
 - The narrowest lever is `MainActionBar.EndCaps:SetFrameLevel(n)`, moved below the other bars' level. Optionally also `MainActionBar.BorderArt:SetDrawLayer("BACKGROUND", -8)`, though that only matters within MainActionBar.
 - `EndCaps` contains no secure buttons, but it is a child of MainActionBar. Check `/dump MainActionBar.EndCaps:IsProtected()` in combat before allowing it there.
 
