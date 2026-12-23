@@ -72,6 +72,7 @@ Write what you find into `docs/DEV.md`, citing files and line numbers.
 | 4c. Hide micro menu / bag bar | `hide-bars` | DESIGN §7.12b. |
 | 4d. Quest tracker width | — | Dropped (DESIGN §7.12b): taint risk to the quest item buttons. |
 | 4e. Bar mouseover | `bar-mouseover` | DESIGN §7.12b. |
+| 8.13 Guides | `guides` | DESIGN §8.13, DEV.md §9: lines drawn in Edit Mode, managed on the Options page, snapping by our own move after Blizzard's drop. Awaiting Xpie. |
 | 6b. Padding 0 | — | Dropped (DESIGN §7.11): it needs writes to fields the secure bar layout reads. |
 | 6. Extended ranges | later | The rest waits for Xpie's inventory (DESIGN §6). |
 
