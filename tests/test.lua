@@ -281,7 +281,8 @@ do
 	local D = H.EM.Dialog
 	-- Which of our controls are on (the harness's frames don't keep it).
 	local controls = { D.xBox, D.yBox, D.arrows.left, D.arrows.up, D.arrows.down, D.arrows.right,
-		D.centerButtons.horizontal, D.centerButtons.vertical, D.centerButtons.both }
+		D.centerButtons.horizontal, D.centerButtons.vertical, D.centerButtons.both,
+		D.edgeButtons.left, D.edgeButtons.right, D.edgeButtons.top, D.edgeButtons.bottom }
 	for _, c in ipairs(controls) do c.SetEnabled = function(self, on) self.enabled = on end end
 	function H.ControlsOn()
 		for _, c in ipairs(controls) do if not c.enabled then return false end end
@@ -336,6 +337,23 @@ do
 	x, y = XY(D)
 	check(x == "870" and y == "-495", ("centered both: %s, %s"):format(x, y))
 
+	-- Screen edges (§8.15): flush, from the frame's own edges. 1920 x 1080 px screen, 180 x 90 px frame.
+	Click(D.edgeButtons.left)
+	x, y = XY(D)
+	check(x == "0" and y == "-495", ("left edge: %s, %s"):format(x, y))
+	Click(D.edgeButtons.right)
+	x, y = XY(D)
+	check(x == "1740" and y == "-495", ("right edge: %s, %s"):format(x, y))
+	check(Near(Pixels(bar.o.x) + 180, 1920), "its right side on the screen's right edge")
+	Click(D.edgeButtons.top)
+	x, y = XY(D)
+	check(x == "1740" and y == "0", ("top edge: %s, %s"):format(x, y))
+	Click(D.edgeButtons.bottom)
+	x, y = XY(D)
+	check(x == "1740" and y == "-990", ("bottom edge: %s, %s"):format(x, y))
+	check(table.concat(bar.calls, ","):find("BreakFrameSnap,OnSystemPositionChange$") ~= nil,
+		"through Edit Mode's own move steps")
+
 	-- We never write onto Blizzard's frame ourselves (only its own methods change it).
 	local keys = {}
 	for k in pairs(bar) do keys[k] = true end
@@ -353,12 +371,36 @@ do
 	Click(D.centerButtons.horizontal)
 	check(D.anchorRow.Value:GetText() == "Screen, top right", "pinned top right: " .. D.anchorRow.Value:GetText())
 	check(XY(D) == "-870", "centered across, from the right: " .. tostring(XY(D)))
+	Click(D.edgeButtons.right)
+	check(XY(D) == "0", "pinned top right, right edge: " .. tostring(XY(D)))
+	Click(D.edgeButtons.left)
+	check(XY(D) == "-1740", "pinned top right, left edge: " .. tostring(XY(D)))
 	local top = NewBar()
 	top.alwaysUseTopCenterAnchor = true
 	Click(D.centerButtons.horizontal)
 	check(XY(D) == "0", "centered across, from the top middle: " .. tostring(XY(D)))
+	Click(D.edgeButtons.left)
+	check(XY(D) == "-870", "pinned top middle, left edge: " .. tostring(XY(D)))
+	Click(D.edgeButtons.right)
+	check(XY(D) == "870", "pinned top middle, right edge: " .. tostring(XY(D)))
+	Click(D.centerButtons.horizontal)
 	Click(D.arrows.left)
 	check(XY(D) == "-1", "then 1 px left: " .. tostring(XY(D)))
+end
+
+-- Screen edges at a frame's own scale (§8.15): a frame at scale 2 is 360 x 180 px on this screen.
+do
+	local D = H.EM.Dialog
+	local big = NewBar({ ownScale = 2, scale = 1.28 })
+	Click(D.edgeButtons.right)
+	check(XY(D) == "1560", "scale 2, right edge: " .. tostring(XY(D)))
+	Click(D.edgeButtons.bottom)
+	local x, y = XY(D)
+	check(y == "-900", "scale 2, bottom edge: " .. tostring(y))
+	Click(D.edgeButtons.left)
+	Click(D.edgeButtons.top)
+	x, y = XY(D)
+	check(x == "0" and y == "0", ("scale 2, top left: %s, %s"):format(x, y))
 end
 
 -- Frames in Blizzard's containers leave them first; the cast bar unlocks from the Player Frame first.
@@ -398,6 +440,7 @@ do
 	Click(D.arrows.right)
 	Type(D.xBox, "300")
 	Click(D.centerButtons.both)
+	Click(D.edgeButtons.top)
 	check(#bar.calls == 0 and XY(D) == "90", "nothing moves in combat")
 	H.combat = true
 	check(not H.EM.Position.Nudge(bar, 1, 0) and #bar.calls == 0, "Position refuses in combat too")
