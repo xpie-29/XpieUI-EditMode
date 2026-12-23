@@ -410,7 +410,7 @@ end
 
 -- Step 3: the action bars' strata and level, and the gryphons -----------------------------------
 _G.Enum = _G.Enum or {}
-Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3, ChatFrame = 6, MicroMenu = 15, Bags = 16 }
+Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3, ChatFrame = 6, MicroMenu = 15, Bags = 16, Minimap = 7, ObjectiveTracker = 12 }
 Enum.EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 }
 _G.UnitName = function() return "Xpie" end
 _G.GetNormalizedRealmName = function() return "Realm" end
@@ -436,7 +436,10 @@ local function MakeBar(index, level)
 	function bar:Layout() end
 	function bar:IsVisible() return self.visible end
 	function bar:GetEffectiveScale() return 0.64 end
-	function bar:GetEffectiveAlpha() return 1 end
+	bar.alpha = 1
+	function bar:SetAlpha(v) self.alpha = v end
+	function bar:GetAlpha() return self.alpha end
+	function bar:GetEffectiveAlpha() return self.alpha end
 	bar.actionButtons = {}
 	local small = index and index >= 11
 	for i = 1, (small and 10 or 12) do
@@ -530,7 +533,7 @@ do
 	dialog:AttachToSystemFrame(bar2)
 	check(Shown(strataRow) and Shown(levelRow) and not Shown(gryphonRow) and not Shown(noteRow),
 		"Action Bar 2: strata and level, no gryphons")
-	check(D.height == small + 3 * 34, "our rows grow by three (with Show Bar Art): " .. tostring(D.height - small))
+	check(D.height == small + 4 * 34, "our rows grow by four (with Show Bar Art, Show on Mouseover): " .. tostring(D.height - small))
 	check(S.strataDropdown.enabled and S.levelBox.enabled, "on in an account layout")
 	check(bar2.sets == 0, "a bar with no setting of ours is never touched")
 
@@ -1006,6 +1009,193 @@ do
 	manager:ExitEditMode()
 	dialog:Hide()
 	_G.EditModeManagerFrame = nil
+end
+
+-- Step 4e: Show on Mouseover for action bars ----------------------------------------------------
+do
+	NewEditMode()
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end
+	manager.layoutInfo.layouts[4].layoutName = "Renamed"
+	function manager:EnterEditMode() self.editModeActive = true end
+	function manager:ExitEditMode() self.editModeActive = false end
+	Load()
+	local over, cursor = nil, nil
+	-- 12.x has no global MouseIsOver (it errored in game): only the frame method.
+	_G.MouseIsOver = nil
+	for _, b in pairs(bars) do b.IsMouseOver = function(self) return self == over end end
+	_G.GetCursorInfo = function() return cursor end
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	H.Event("PLAYER_ENTERING_WORLD")
+	local D, F = H.EM.Dialog, H.EM.BarFade
+	local function Row(label)
+		for _, row in ipairs(D.rows) do if row.spec.label == label then return row end end
+	end
+	local bar = bars[2]
+	local box = F.opacityBox
+	box.SetText = function(self, t) self.text = t end
+	box.GetText = function(self) return self.text end
+	F.checkbox.SetEnabled = function(self, on) self.enabled = on end
+
+	check(F.CleanOpacity(-5) == 0 and F.CleanOpacity(140) == 100 and F.CleanOpacity(33.4) == 33 and F.CleanOpacity("x") == nil,
+		"faded opacity: whole percent, 0 to 100")
+	dialog:AttachToSystemFrame(bar)
+	check(Row("Show on Mouseover"):IsShown() and not Row("Faded Opacity"):IsShown(), "the checkbox; opacity once it's on")
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(Row("Faded Opacity"):IsShown(), "on: Faded Opacity shows")
+	check(bar.alpha == 0, "faded straight away (0 by default)")
+	box.text = "40"
+	box.scripts.OnEnterPressed(box)
+	check(bar.alpha == 0.4 and XpieUI_EditModeDB.layouts.Renamed["0:2"].fadedOpacity == 40, "Faded Opacity 40: saved, applied")
+	-- The mouse over it: fades in over FADE_TIME.
+	over = bar
+	F.Step(F.FADE_TIME / 2)
+	check(bar.alpha > 0.4 and bar.alpha < 1, "fading in")
+	F.Step(F.FADE_TIME)
+	check(bar.alpha == 1, "shown while the mouse is over it")
+	over = nil
+	F.Step(F.FADE_TIME)
+	check(math.abs(bar.alpha - 0.4) < 1e-9, "faded again after")
+	cursor = "spell"
+	F.Step(nil)
+	check(bar.alpha == 1, "a spell on the cursor: shown, to place it")
+	cursor = nil
+	F.Step(nil)
+	-- Its flyout open.
+	local button = bar.actionButtons[1]
+	_G.SpellFlyout = { IsShown = function() return true end, GetParent = function() return button end }
+	F.Step(nil)
+	check(bar.alpha == 1, "its flyout open: shown")
+	_G.SpellFlyout = nil
+	F.Step(nil)
+	check(bars[3].alpha == 1, "other bars untouched")
+	-- Edit Mode: fully shown.
+	manager:EnterEditMode()
+	check(bar.alpha == 1, "Edit Mode: shown")
+	manager:ExitEditMode()
+	check(math.abs(bar.alpha - 0.4) < 1e-9, "Edit Mode closed: faded")
+	-- In combat: still works (alpha only).
+	H.combat = true
+	H.Event("PLAYER_REGEN_DISABLED")
+	over = bar
+	F.Step(nil)
+	check(bar.alpha == 1, "in combat too")
+	over = nil
+	H.combat = false
+	H.Event("PLAYER_REGEN_ENABLED")
+	-- Another layout: not on there.
+	manager:Switch(5)
+	check(bar.alpha == 1, "another layout: Blizzard's (full)")
+	manager:Switch(4)
+	check(math.abs(bar.alpha - 0.4) < 1e-9, "back: faded")
+	-- The minimap and the quest tracker: the same rows, mouseover only (no flyout or cursor).
+	local function MakeOther(name, system)
+		local f = CreateFrame("Frame", name)
+		f.system, f.systemIndex, f.alpha = system, false, 1
+		function f:SetAlpha(v) self.alpha = v end
+		function f:GetAlpha() return self.alpha end
+		function f:IsMouseOver() return self == over end
+		_G[name] = f
+		return f
+	end
+	local minimap = MakeOther("MinimapCluster", Enum.EditModeSystem.Minimap)
+	-- Its inner map: the game draws the icons on it, and they ignore alpha (in game).
+	minimap.Minimap = CreateFrame("Frame")
+	local tracker = MakeOther("ObjectiveTrackerFrame", Enum.EditModeSystem.ObjectiveTracker)
+	local micro = MakeOther("MicroMenuContainer", Enum.EditModeSystem.MicroMenu)
+	local bagsBar = MakeOther("BagsBar", Enum.EditModeSystem.Bags)
+	-- The minimap's icons: gone once it has faded, back as it fades in.
+	dialog:AttachToSystemFrame(minimap)
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(minimap.alpha == 0 and not minimap.Minimap:IsShown(), "minimap faded: its icons hidden with the inner map")
+	over = minimap
+	F.Step(F.FADE_TIME / 2)
+	check(minimap.Minimap:IsShown(), "fading in: icons back at once")
+	F.Step(F.FADE_TIME)
+	over = nil
+	F.Step(F.FADE_TIME / 2)
+	check(minimap.Minimap:IsShown(), "fading out: icons stay until it's faded")
+	F.Step(F.FADE_TIME)
+	check(not minimap.Minimap:IsShown(), "faded: hidden again")
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(minimap.Minimap:IsShown() and minimap.alpha == 1, "off: map and icons back")
+	-- Hidden by the player (Toggle Minimap binding): we never show it.
+	minimap.Minimap:Hide()
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	over = minimap
+	F.Step(nil)
+	check(not minimap.Minimap:IsShown(), "a map the player hid stays hidden")
+	over = nil
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	minimap.Minimap:Show()
+
+	for _, f in ipairs({ minimap, tracker, micro, bagsBar }) do
+		dialog:AttachToSystemFrame(f)
+		check(Row("Show on Mouseover"):IsShown(), f:GetName() .. ": the row")
+		F.checkbox.checked = true
+		F.checkbox.scripts.OnClick(F.checkbox)
+		check(f.alpha == 0, f:GetName() .. ": faded")
+		over = f
+		F.Step(nil)
+		check(f.alpha == 1, f:GetName() .. ": shown under the mouse")
+		over = nil
+		cursor = "spell"
+		F.Step(nil)
+		check(f.alpha == 0, f:GetName() .. ": a spell on the cursor doesn't show it")
+		cursor = nil
+		F.checkbox.checked = false
+		F.checkbox.scripts.OnClick(F.checkbox)
+		check(f.alpha == 1, f:GetName() .. ": off, shown")
+	end
+
+	-- Hide wins over Show on Mouseover (Micro Menu, Bag Bar, Minimap), and the fade gives way cleanly.
+	for _, f in ipairs({ minimap, micro }) do
+		function f:Show()
+			self.shown = true
+			if self.hooks.OnShow then self.hooks.OnShow(self) end
+		end
+		function f:IsProtected() return false end
+	end
+	local HB = H.EM.HideBars
+	dialog:AttachToSystemFrame(minimap)
+	check(Row("Hide Minimap"):IsShown(), "Hide Minimap: on the minimap's dialog")
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	box.text = "30"
+	box.scripts.OnEnterPressed(box)
+	check(math.abs(minimap.alpha - 0.3) < 1e-9, "minimap faded to 30%")
+	local hideBox = rawget(Row("Hide Minimap"), "check")
+	hideBox.checked = true
+	hideBox.scripts.OnClick(hideBox)
+	check(not minimap:IsShown(), "Hide Minimap: hidden")
+	check(not F.Get(minimap) and not F.checkbox.enabled, "while hidden: mouseover off and greyed out")
+	manager:EnterEditMode()
+	check(minimap:IsShown() and minimap.alpha == HB.FADED, "Edit Mode: shown at Hide's faded look, not the fade's")
+	manager:ExitEditMode()
+	hideBox.checked = false
+	hideBox.scripts.OnClick(hideBox)
+	F.Step(nil)
+	check(minimap:IsShown() and math.abs(minimap.alpha - 0.3) < 1e-9, "unhidden: back to its mouseover fade")
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(minimap.alpha == 1, "mouseover off: full")
+	_G.MinimapCluster, _G.ObjectiveTrackerFrame, _G.MicroMenuContainer, _G.BagsBar = nil, nil, nil, nil
+
+	-- Off: full again, and its opacity cleared with it.
+	dialog:AttachToSystemFrame(bar)
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(bar.alpha == 1 and XpieUI_EditModeDB.layouts.Renamed == nil, "off: shown, nothing left saved")
+	check(not F.ticker:IsShown(), "no bar to watch: the check stops")
+	dialog:Hide()
+	_G.EditModeManagerFrame = nil
+	_G.GetCursorInfo = nil
 end
 
 -- XpieUI: Core too old ----------------------------------------------------------------------------

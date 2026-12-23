@@ -392,6 +392,28 @@ The formula above, using `P`, covers all of these.
 - **Edit Mode open:** a hidden one shows at half alpha so it can be selected. We post-hook `EditModeManagerFrame:EnterEditMode` / `ExitEditMode` (`EditModeManager.lua:98-125`) and read `editModeActive`.
 - **Combat:** if a frame reports `IsProtected()` in combat, the change waits (`XpieUI:RunOutOfCombat`). In game: `/dump MicroMenuContainer:IsProtected(), BagsBar:IsProtected()`.
 
+**As built (step 4e, `bar-mouseover`; DESIGN §7.12b):** `BarFade.lua`. It only calls `SetAlpha` on bars. Alpha isn't restricted on protected frames in combat, and no Blizzard script runs on it. Blizzard never sets a bar's own alpha (in `Blizzard_ActionBar` only button parts get `SetAlpha`), so the value is ours. Gryphons are `MainActionBar.EndCaps`, a child (`Mainline/MainActionBar.xml:92`), and fade with the bar; our bar art follows through `BarArt.SyncAlpha`. A bar is shown fully while:
+- the mouse is over it (`bar:IsMouseOver()`; the global `MouseIsOver` is gone in 12.x, where calling it errored in game);
+- its spell flyout is open (`SpellFlyout` is parented to the opening button: `Shared/SpellFlyout.lua:278`);
+- something placeable is on the cursor (`GetCursorInfo`);
+- Edit Mode is open.
+
+One hidden frame of ours polls every 0.05 s, and only while some bar uses it.
+
+**Also the minimap and the quest tracker:**
+- The minimap's system frame is `MinimapCluster` (`Blizzard_Minimap/Mainline/Minimap.xml:3`), and the tracker's is `ObjectiveTrackerFrame` (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTracker.xml:3`).
+- No Blizzard code sets either frame's own alpha. The tracker's Edit Mode Opacity runs `ObjectiveTrackerManager:SetOpacity` → `SetBackgroundAlpha`, which sets only `NineSlice` (`EditModeSystemTemplates.lua:2445-2447`; `Blizzard_ObjectiveTrackerContainer.lua:187-189`).
+- Alpha doesn't change size, so the tracker's `OnSizeChanged` and `MarkDirty` taint path (step 4d) isn't touched. The quest item buttons fade with their parent; only alpha changes, and that's allowed in combat.
+- **Micro Menu and Bag Bar** fade the same way (`MicroMenuContainer`, `BagsBar`; see step 4c). **Hide Minimap** hides `MinimapCluster`. Only the new player tutorial shows or hides it (`Blizzard_NewPlayerExperience/Blizzard_TutorialTutorials.lua:687-709`), and our OnShow hook covers that. Hide wins over mouseover: `BarFade.Get` is false while hidden, and each fade step starts from the frame's own `GetAlpha()`, so Hide's alpha changes never leave the fade stuck.
+- **Minimap icons (in game, Xpie):** the map picture fades, but the icons (gathering nodes, fishing spots, objects, other blips) stay bright. The engine draws them and ignores alpha. 12.1.7 has no blip alpha or blip texture call: `MinimapFrameAPIDocumentation.lua` lists only the blob alpha and texture calls, `SetIconScale`, mask, zoom and ping. `SetIconScale` belongs to Edit Mode's Icon Size setting (`EditModeSystemTemplates.lua:1841-1844`), so we leave it alone.
+  - **What we do:** once faded, we hide the inner `Minimap` frame, as Blizzard's Toggle Minimap binding does (`Blizzard_Minimap/Mainline/Minimap.lua:154-167`), and show it again as it fades in. Only a map we hid is shown again by us.
+  - **Taint:** `Minimap` itself has no OnShow or OnHide. Its child `ExpansionLandingPageMinimapButton` does, and they only register and unregister EventRegistry callbacks for its pulse alerts (`Minimap.lua:1033-1045`); nothing protected. The same scripts already run when Hide Minimap hides `MinimapCluster`.
+
+**Step 4d (quest tracker width) is dropped (Xpie, 2026-12-22: too risky). The findings, for the record:**
+- **The layout:** `ObjectiveTrackerFrame` and every module are a fixed 260 (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerContainer.xml:50`, `Blizzard_ObjectiveTrackerModule.xml:19, 80`). Modules anchor only on the left (`Blizzard_ObjectiveTrackerContainer.lua:100-108`), so the width has to be set on each of them too. Header art is a fixed-size atlas.
+- **The risk:** the container's `OnSizeChanged` calls `MarkDirty`. That writes `self.dirty` and schedules the whole tracker update with `RunNextFrame` (`Blizzard_SharedXML/MixinUtil.lua:339-352`). If `OnSizeChanged` runs inside our `SetWidth` call, that write and the scheduled update would be ours: tainted. The tracker update positions the protected `QuestObjectiveItemButtonTemplate` buttons (`Blizzard_ObjectiveTrackerShared.lua:29`), the classic quest-item "action blocked" taint.
+- **Unknown:** whether `OnSizeChanged` fires synchronously. Never tested.
+
 ---
 
 ## 6. Action Bar 1 art (retail)

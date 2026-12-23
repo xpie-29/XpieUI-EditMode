@@ -1,4 +1,4 @@
--- Hide the Micro Menu or the Bag Bar, per Edit Mode layout (DESIGN.md §7.12b; build step 4c). Saved in the
+-- Hide the Micro Menu, the Bag Bar or the Minimap, per Edit Mode layout (DESIGN.md §7.12b; build step 4c). Saved in the
 -- Strata-style entry as { hidden = true }.
 --
 -- What we hide is the Edit Mode system frame: MicroMenuContainer (Blizzard_MicroMenu/Mainline/
@@ -29,6 +29,9 @@ function HideBars.Systems()
 	return {
 		{ system = systems.MicroMenu, frame = "MicroMenuContainer", label = L["Hide Micro Menu"] },
 		{ system = systems.Bags, frame = "BagsBar", label = L["Hide Bag Bar"] },
+		-- MinimapCluster (Blizzard_Minimap/Mainline/Minimap.xml:3): only the new player tutorial shows or
+		-- hides it (Blizzard_TutorialTutorials.lua:687-709), and our OnShow hook covers that.
+		{ system = systems.Minimap, frame = "MinimapCluster", label = L["Hide Minimap"] },
 	}
 end
 

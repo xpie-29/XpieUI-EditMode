@@ -203,6 +203,14 @@ function BarArt.Update(bar)
 	art:Show()
 end
 
+-- The bar's alpha changed (Show on Mouseover, BarFade.lua): our art fades with it.
+function BarArt.SyncAlpha(bar)
+	local art = arts[bar]
+	if art and art:IsShown() then
+		art:SetAlpha(bar:GetEffectiveAlpha() / UIParent:GetEffectiveAlpha())
+	end
+end
+
 function BarArt.UpdateAll(bars)
 	for _, bar in ipairs(bars or Strata.Bars()) do
 		BarArt.Update(bar)
