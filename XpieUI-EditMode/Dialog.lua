@@ -121,7 +121,8 @@ end
 
 -- A number box in Blizzard's InputBoxTemplate after `after`, with an optional short label before it
 -- ("X"). Enter calls onEnter(number) if the text is a number; the row refreshes either way.
-function Dialog.AddBox(row, after, label, onEnter)
+-- onEnter(number); with allowEmpty, an emptied box calls onEnter(nil).
+function Dialog.AddBox(row, after, label, onEnter, allowEmpty)
 	local anchor = after
 	if label then
 		local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightMedium")
@@ -136,10 +137,13 @@ function Dialog.AddBox(row, after, label, onEnter)
 	box:SetAutoFocus(false)
 	box:SetMaxLetters(7)
 	box:SetScript("OnEnterPressed", function(self)
-		local value = tonumber(self:GetText())
+		local text = self:GetText()
+		local value = tonumber(text)
 		self:ClearFocus()
 		if value then
 			onEnter(value)
+		elseif allowEmpty and text:match("^%s*$") then
+			onEnter(nil)
 		end
 		Dialog:Refresh()
 	end)

@@ -15,4 +15,5 @@ Dialog.lua
 Strata.lua
 BarArt.lua
 Chat.lua
+ChatExtras.lua
 Options.lua

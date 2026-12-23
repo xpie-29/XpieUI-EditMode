@@ -211,7 +211,7 @@ end
 
 -- After every apply of the active layout's bar settings (login, layout switch, a change, Blizzard's
 -- strata reset): Strata.lua fires this.
-EM:On("BARS_APPLIED", function(_, bars) BarArt.UpdateAll(bars) end)
+EM:On("LAYOUT_APPLIED", function(_, bars) BarArt.UpdateAll(bars) end)
 
 -- The row: a checkbox, like Edit Mode's own checkbox rows.
 Dialog:AddRow({
