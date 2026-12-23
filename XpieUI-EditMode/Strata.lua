@@ -74,7 +74,7 @@ function Strata.IsBar(frame)
 		and frame.systemIndex ~= nil
 end
 
-local function Bars()
+function Strata.Bars()
 	local list = {}
 	if not EditModeManagerFrame then
 		return list
@@ -221,11 +221,13 @@ function Strata.ApplyAll()
 	end
 	Run("all", function()
 		local key = Strata.Active()
-		local bars = Bars()
+		local bars = Strata.Bars()
 		for _, bar in ipairs(bars) do
 			ApplyBar(bar, key and Strata.Get(bar, key))
 		end
 		ApplyGryphons(bars)
+		-- Other per-layout bar settings (BarArt.lua) follow the bars' strata and level.
+		EM:Fire("BARS_APPLIED", bars)
 	end)
 	Dialog:Refresh()
 end
@@ -286,7 +288,7 @@ end
 
 local hookedBars = {}
 local function HookBars()
-	for _, bar in ipairs(Bars()) do
+	for _, bar in ipairs(Strata.Bars()) do
 		if not hookedBars[bar] and bar.UpdateFrameStrata then
 			hookedBars[bar] = true
 			hooksecurefunc(bar, "UpdateFrameStrata", function() Strata.ApplyAll() end)
@@ -409,6 +411,7 @@ Dialog:AddRow({
 
 -- A note under the bar rows: on a preset, why they're off; in combat, that changes wait.
 Dialog:AddRow({
+	last = true,
 	shown = function(frame)
 		if not Strata.IsBar(frame) then return false end
 		local _, isPreset = Strata.Active()

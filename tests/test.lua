@@ -429,36 +429,69 @@ local function MakeBar(index, level)
 	function bar:GetFrameLevel() return self.level end
 	function bar:SetFrameLevel(n) self.level = n; self.sets = self.sets + 1 end
 	function bar:UpdateFrameStrata(dragging) self:SetFrameStrata(dragging and "TOOLTIP" or "MEDIUM") end
+	-- For the bar art (BarArt.lua): Blizzard's layout fields, the bar's look, its buttons.
+	bar.numRows, bar.buttonPadding, bar.minButtonPadding, bar.isHorizontal, bar.visible = 1, 2, 2, true, true
+	bar.scripts = {}
+	function bar:HookScript(name, fn) self.scripts[name] = fn end
+	function bar:Layout() end
+	function bar:IsVisible() return self.visible end
+	function bar:GetEffectiveScale() return 0.64 end
+	function bar:GetEffectiveAlpha() return 1 end
+	bar.actionButtons = {}
+	local small = index and index >= 11
+	for i = 1, (small and 10 or 12) do
+		local button = { bar = bar, shown = i <= 10, container = { GetScale = function() return 1 end } }
+		button.SlotArt = CreateFrame("Frame")
+		button.SlotBackground = CreateFrame("Frame")
+		button.NormalTexture, button.PushedTexture = CreateFrame("Frame"), CreateFrame("Frame")
+		function button:IsShown() return self.shown end
+		function button:GetParent() return self.container end
+		function button:GetWidth() return small and 30 or 45 end
+		function button:SetNormalAtlas(a) self.normal = a end
+		function button:SetPushedAtlas(a) self.pushed = a end
+		-- Blizzard's: the look of a bar without art (MultiBar buttons, before ours).
+		function button:UpdateButtonArt()
+			self.SlotArt:Hide(); self.SlotBackground:Show(); self.normal = "UI-HUD-ActionBar-IconFrame-AddRow"
+		end
+		button:UpdateButtonArt()
+		bar.actionButtons[i] = button
+	end
 	return bar
 end
 
-local bars = {}
-for _, index in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13 }) do bars[index] = MakeBar(index, index == 1 and 50 or 1) end
-local caps = MakeBar(nil, 100)
-caps.system, caps.systemIndex = nil, nil
-bars[1].EndCaps = caps
+-- Fresh stand-ins for Edit Mode's action bars and layout manager. Each test section takes new ones:
+-- hooks from an addon loaded by an earlier section must not reach them (in game there is only one).
+local bars, caps, manager
+local function NewEditMode()
+	bars = {}
+	for _, index in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13 }) do bars[index] = MakeBar(index, index == 1 and 50 or 1) end
+	caps = MakeBar(nil, 100)
+	caps.system, caps.systemIndex = nil, nil
+	bars[1].EndCaps = caps
 
--- Edit Mode's manager (the stand-in): the layouts and what our hooks follow (EditModeManager.lua).
-local manager = { layoutInfo = { activeLayout = 4, layouts = {
-	{ layoutName = "Modern", layoutType = 0 }, { layoutName = "Classic", layoutType = 0 },
-	{ layoutName = "Gamepad", layoutType = 0 }, { layoutName = "Mine", layoutType = 1 },
-	{ layoutName = "Other", layoutType = 1 }, { layoutName = "Mine", layoutType = 2 },
-} } }
-function manager:GetActiveLayoutInfo() return self.layoutInfo.layouts[self.layoutInfo.activeLayout] end
-function manager:GetRegisteredSystemFrame(system, index) return system == 0 and bars[index] or nil end
-function manager:UpdateLayoutInfo(info) self.layoutInfo = info end
-function manager:RenameLayout(index, name) self.layoutInfo.layouts[index].layoutName = name end
-function manager:DeleteLayout(index) table.remove(self.layoutInfo.layouts, index) end
-function manager:CreateNewLayoutFromDialog(d)
-	local info = CopyTable(d:GetLayoutInfo())
-	info.layoutName, info.layoutType = d:GetEditBoxText(), d:GetDesiredLayoutType()
-	table.insert(self.layoutInfo.layouts, info)
+	-- Edit Mode's manager (the stand-in): the layouts and what our hooks follow (EditModeManager.lua).
+	manager = { layoutInfo = { activeLayout = 4, layouts = {
+		{ layoutName = "Modern", layoutType = 0 }, { layoutName = "Classic", layoutType = 0 },
+		{ layoutName = "Gamepad", layoutType = 0 }, { layoutName = "Mine", layoutType = 1 },
+		{ layoutName = "Other", layoutType = 1 }, { layoutName = "Mine", layoutType = 2 },
+	} } }
+	function manager:GetActiveLayoutInfo() return self.layoutInfo.layouts[self.layoutInfo.activeLayout] end
+	function manager:GetRegisteredSystemFrame(system, index) return system == 0 and bars[index] or nil end
+	function manager:UpdateLayoutInfo(info) self.layoutInfo = info end
+	function manager:RenameLayout(index, name) self.layoutInfo.layouts[index].layoutName = name end
+	function manager:DeleteLayout(index) table.remove(self.layoutInfo.layouts, index) end
+	function manager:CreateNewLayoutFromDialog(d)
+		local info = CopyTable(d:GetLayoutInfo())
+		info.layoutName, info.layoutType = d:GetEditBoxText(), d:GetDesiredLayoutType()
+		table.insert(self.layoutInfo.layouts, info)
+	end
+	-- Picking a layout: Blizzard reloads layouts, which comes through UpdateLayoutInfo.
+	function manager:Switch(index)
+		self.layoutInfo.activeLayout = index
+		self:UpdateLayoutInfo(self.layoutInfo)
+	end
 end
--- Picking a layout: Blizzard reloads layouts, which comes through UpdateLayoutInfo.
-function manager:Switch(index)
-	self.layoutInfo.activeLayout = index
-	self:UpdateLayoutInfo(self.layoutInfo)
-end
+NewEditMode()
 
 do
 	local EM, D, S = H.EM, H.EM.Dialog, H.EM.Strata
@@ -497,7 +530,7 @@ do
 	dialog:AttachToSystemFrame(bar2)
 	check(Shown(strataRow) and Shown(levelRow) and not Shown(gryphonRow) and not Shown(noteRow),
 		"Action Bar 2: strata and level, no gryphons")
-	check(D.height == small + 2 * 34, "our rows grow by two: " .. tostring(D.height - small))
+	check(D.height == small + 3 * 34, "our rows grow by three (with Show Bar Art): " .. tostring(D.height - small))
 	check(S.strataDropdown.enabled and S.levelBox.enabled, "on in an account layout")
 	check(bar2.sets == 0, "a bar with no setting of ours is never touched")
 
@@ -590,10 +623,90 @@ do
 	dialog:Hide()
 
 	-- A /reload: the bars start as Blizzard made them, and ours is put back at login.
+	S.Set(bars[2], "level", nil)
 	for _, bar in pairs(bars) do bar.strata, bar.sets = "MEDIUM", 0 end
 	Load()
 	check(H.EM.Strata.ready and bars[2].strata == "DIALOG", "after a reload, the bar is put back from saved data")
 	check(bars[3].sets == 0, "and bars with no setting are still untouched")
+	_G.EditModeManagerFrame = nil
+end
+
+-- Step 6a: Action Bar 1's look on other bars -----------------------------------------------------
+UIParent.GetEffectiveScale = function() return 0.64 end
+UIParent.GetEffectiveAlpha = function() return 1 end
+do
+	NewEditMode()
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end
+	manager.layoutInfo.layouts[4].layoutName = "Renamed"
+	Load()
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	local D, S, A = H.EM.Dialog, H.EM.Strata, H.EM.BarArt
+	local artRow
+	for _, row in ipairs(D.rows) do if row.spec.label == "Show Bar Art" then artRow = row end end
+
+	dialog:AttachToSystemFrame(bars[1])
+	check(not artRow:IsShown(), "not on Action Bar 1 (it has its own)")
+	local bar = bars[3]
+	dialog:AttachToSystemFrame(bar)
+	check(artRow:IsShown(), "on the other bars")
+	check(D.rows[#D.rows].spec.last, "the note stays below every other row")
+	local button = bar.actionButtons[1]
+	check(button.SlotBackground:IsShown() and button.normal == "UI-HUD-ActionBar-IconFrame-AddRow", "Blizzard's look to start")
+
+	A.checkbox.checked = true
+	A.checkbox.scripts.OnClick(A.checkbox)
+	check(XpieUI_EditModeDB.layouts.Renamed["0:3"].barArt == true, "saved for the layout and bar")
+	check(not button.SlotBackground:IsShown() and button.SlotArt:IsShown() and button.normal == "UI-HUD-ActionBar-IconFrame",
+		"buttons get Bar 1's slots and frame")
+	local small = bars[11].actionButtons[1]
+	-- Our art frame: shown, at the bar's strata and level, never on the bar itself.
+	local ours
+	for _, f in ipairs(H.frames) do if rawget(f, "bar") == bar then ours = f end end
+	check(ours and ours:IsShown() and ours:GetParent() == UIParent, "our own frame beside the bar, shown")
+	check(ours:GetFrameStrata() == bar:GetFrameStrata() and ours.level == bar:GetFrameLevel(), "at the bar's strata and level")
+	local dividers = 0
+	for _, list in pairs(ours.dividers) do for _, d in ipairs(list) do if d:IsShown() then dividers = dividers + 1 end end end
+	check(dividers == 9, "dividers between the 10 shown buttons: " .. dividers)
+	check(A.WantsDividers(1, 2, 2) and not A.WantsDividers(2, 2, 2) and not A.WantsDividers(1, 4, 2),
+		"dividers only with one row at the smallest padding, as on Bar 1")
+
+	-- Blizzard redoing a button's art: ours comes back.
+	button:UpdateButtonArt()
+	check(button.normal == "UI-HUD-ActionBar-IconFrame", "after Blizzard's UpdateButtonArt, ours again")
+	-- The bar hidden: so is the art.
+	bar.visible = false
+	bar.scripts.OnHide()
+	check(not ours:IsShown(), "hidden with the bar")
+	bar.visible = true
+	bar.scripts.OnShow()
+	check(ours:IsShown(), "back with it")
+	-- Strata from step 3: the art follows.
+	S.Set(bar, "strata", "HIGH")
+	check(ours:GetFrameStrata() == "HIGH", "follows the bar's strata")
+	-- Another layout: off there.
+	manager:Switch(5)
+	check(not ours:IsShown() and button.SlotBackground:IsShown() and button.normal == "UI-HUD-ActionBar-IconFrame-AddRow",
+		"another layout: Blizzard's look back")
+	manager:Switch(4)
+	check(ours:IsShown() and button.normal == "UI-HUD-ActionBar-IconFrame", "back again: ours")
+	-- Small buttons (Stance, Pet, Possess) keep their size.
+	dialog:AttachToSystemFrame(bars[11])
+	A.checkbox.checked = true
+	A.checkbox.scripts.OnClick(A.checkbox)
+	check(small.normal == "UI-HUD-ActionBar-IconFrame", "the Stance Bar too")
+	-- Combat: waits.
+	dialog:AttachToSystemFrame(bar)
+	H.combat = true
+	H.Event("PLAYER_REGEN_DISABLED")
+	A.checkbox.checked = false
+	A.checkbox.scripts.OnClick(A.checkbox)
+	check(button.normal == "UI-HUD-ActionBar-IconFrame", "in combat: the buttons wait")
+	H.combat = false
+	H.Event("PLAYER_REGEN_ENABLED")
+	check(button.normal == "UI-HUD-ActionBar-IconFrame-AddRow" and not ours:IsShown(), "turned off after combat: Blizzard's look")
+	dialog:Hide()
 	_G.EditModeManagerFrame = nil
 end
 
