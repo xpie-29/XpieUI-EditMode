@@ -53,6 +53,120 @@ do
 	check(XpieUI_EditModeDB.layouts.Mine["1-1"].strata == "HIGH", "per-layout data survives a reload")
 end
 
+-- Step 1: our rows in Edit Mode's settings dialog ------------------------------------------------
+-- Edit Mode isn't in Core's harness: a stand-in with what Dialog.lua touches (EditModeDialogs.lua:504-509,
+-- 537-543). Our build waits for Blizzard_EditMode when the dialog isn't there at load, which is how the
+-- stand-in arrives here (H.Load clears every fake frame).
+H.screenHeight = 1080
+_G.GetPhysicalScreenSize = function() return H.screenHeight * 16 / 9, H.screenHeight end
+
+local function MakeEditModeDialog()
+	local dialog = CreateFrame("Frame", "EditModeSystemSettingsDialog")
+	dialog.Buttons = CreateFrame("Frame", nil, dialog)
+	dialog:Hide()
+	dialog.updates = 0
+	function dialog:UpdateDialog(systemFrame)
+		if systemFrame == self.attachedToSystem then self.updates = self.updates + 1 end
+	end
+	function dialog:AttachToSystemFrame(systemFrame)
+		self.attachedToSystem = systemFrame
+		self:UpdateDialog(systemFrame)
+		self:Show()
+	end
+	dialog:SetScript("OnHide", function(self) self.attachedToSystem = nil end)
+	return dialog
+end
+
+-- An Edit Mode frame: o.point, o.rel, o.relPoint, o.x, o.y (GetPoint, in its own units), o.scale (its
+-- effective scale), o.name (GetSystemName), o.default (IsInDefaultPosition), o.parent.
+local function MakeSystemFrame(o)
+	return {
+		o = o,
+		GetPoint = function(self)
+			if self.o.fails then error("GetPoint refused") end
+			return self.o.point, self.o.rel, self.o.relPoint, self.o.x, self.o.y
+		end,
+		GetEffectiveScale = function(self) return self.o.scale end,
+		GetParent = function(self) return self.o.parent or UIParent end,
+		GetSystemName = o.name and function(self) return self.o.name end or nil,
+		IsInDefaultPosition = function(self) return self.o.default == true end,
+	}
+end
+
+-- Screen-pixel math at the UI scales in HANDOFF §6.
+do
+	local P = H.EM.Position
+	check(P.ToPixels(1, 0.64, 1080) == 0.9, "0.64 at 1080p: 1 unit is 0.9 px")
+	check(math.abs(P.ToPixels(1, 0.71, 1440) - 1.33125) < 1e-9, "0.71 at 1440p: 1 unit is 1.33125 px")
+	check(P.ToPixels(1, 1.0, 1080) == 1.40625, "1.0 at 1080p: 1 unit is 1.40625 px")
+	for _, case in ipairs({ { 0.64, 1080 }, { 0.71, 1440 }, { 1.0, 1080 } }) do
+		local scale, height = case[1], case[2]
+		check(math.abs(P.ToUnits(P.ToPixels(123.5, scale, height), scale, height) - 123.5) < 1e-9,
+			("units and pixels convert back and forth at %s, %dp"):format(scale, height))
+	end
+	check(P.Round(2.5) == 3 and P.Round(-2.5) == -3 and P.Round(2.4) == 2, "rounds halves away from zero")
+	check(tostring(P.Round(-0.4)) == "0", "a tiny negative offset shows as 0, not -0")
+end
+
+do
+	local EM = H.EM
+	local dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	local D = EM.Dialog
+	check(D.frame and D.frame:GetParent() == dialog, "our rows are built inside Edit Mode's settings dialog")
+	check(D.frame:IsShown(), "our container is shown from the start, so the dialog's first Layout counts it")
+	local built = D.frame
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	check(D.frame == built, "built once")
+	-- None of the keys Blizzard's Layout() reads on the dialog's children (DEV.md §1, hazard 2).
+	local written = {}
+	for _, key in ipairs({ "layoutIndex", "ignoreInLayout", "includeInLayout", "includeAsLayoutChildWhenHidden",
+		"IsLayoutFrame", "expand", "align", "topPadding", "bottomPadding", "leftPadding", "rightPadding" }) do
+		if rawget(D.frame, key) ~= nil then written[#written + 1] = key end
+	end
+	check(#written == 0, "our container carries none of Blizzard's layout keys: " .. table.concat(written, ", "))
+	check(D.anchorRow.Value:GetText() == "" and D.positionRow.Value:GetText() == "", "blank while nothing is selected")
+
+	-- Selecting a frame: anchor and screen pixels (UI scale 0.64 at 1080p, so 1 unit = 0.9 px).
+	local bar = MakeSystemFrame({ point = "TOPLEFT", rel = UIParent, relPoint = "TOPLEFT", x = 100, y = -50, scale = 0.64 })
+	dialog:AttachToSystemFrame(bar)
+	check(dialog.updates == 1, "Blizzard's own dialog update still runs")
+	check(D.anchorRow.Value:GetText() == "Screen, top left", "names the anchor: " .. D.anchorRow.Value:GetText())
+	check(D.positionRow.Value:GetText() == "X 90   Y -45", "shows screen pixels: " .. D.positionRow.Value:GetText())
+
+	-- A move (drag, arrow key, reset) updates the dialog for the attached frame: so do our rows.
+	bar.o.x = 110
+	dialog:UpdateDialog(MakeSystemFrame({ point = "CENTER", x = 0, y = 0, scale = 1 }))
+	check(D.positionRow.Value:GetText() == "X 90   Y -45", "an update for another frame leaves our rows alone")
+	dialog:UpdateDialog(bar)
+	check(D.positionRow.Value:GetText() == "X 99   Y -45", "an update for the selected frame refreshes them")
+
+	-- Anchored to another Edit Mode frame: its own name.
+	local player = MakeSystemFrame({ point = "CENTER", x = 0, y = 0, scale = 1, name = "Player Frame" })
+	local target = MakeSystemFrame({ point = "BOTTOMLEFT", rel = player, relPoint = "BOTTOMRIGHT", x = 10, y = 0, scale = 1 })
+	dialog:AttachToSystemFrame(target)
+	check(D.anchorRow.Value:GetText() == "Player Frame, bottom right", "names an Edit Mode anchor: " .. D.anchorRow.Value:GetText())
+	check(D.positionRow.Value:GetText() == "X 14   Y 0", "1.0 at 1080p: 10 units is 14 px")
+
+	-- In one of Blizzard's containers (default position): said so, not the container's name.
+	local container = CreateFrame("Frame", "UIParentBottomManagedFrameContainer")
+	local managed = MakeSystemFrame({ point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 0, scale = 1,
+		parent = container, default = true })
+	dialog:AttachToSystemFrame(managed)
+	check(D.anchorRow.Value:GetText() == "Default position, bottom", "a managed frame: " .. D.anchorRow.Value:GetText())
+
+	-- The game refusing to say where a frame is: blank rows, no Lua error.
+	local refuses = MakeSystemFrame({ fails = true, scale = 1 })
+	local ok, err = pcall(dialog.AttachToSystemFrame, dialog, refuses)
+	check(ok and D.positionRow.Value:GetText() == "", "a frame that won't give its position: blank rows: " .. tostring(err))
+
+	-- Closing the dialog (deselect, leaving Edit Mode) blanks them.
+	dialog:AttachToSystemFrame(bar)
+	dialog:Hide()
+	check(D.anchorRow.Value:GetText() == "" and D.positionRow.Value:GetText() == "", "blank once the dialog closes")
+	check(rawget(dialog, "attachedToSystem") == nil, "Blizzard's own OnHide still runs")
+end
+
 -- XpieUI: Core too old ----------------------------------------------------------------------------
 -- Core.lua's libs list covers every XpieUI:Lib lookup, and every file after Core.lua stops (guard)
 -- before its first lookup.

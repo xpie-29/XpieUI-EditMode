@@ -10,4 +10,6 @@
 Locales\Locales.lua
 Locales\enUS.lua
 Core.lua
+Position.lua
+Dialog.lua
 Options.lua

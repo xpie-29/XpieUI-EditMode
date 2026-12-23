@@ -103,6 +103,8 @@ The dialog has `OnKeyDown`/`OnKeyUp` scripts (`EditModeDialogs.xml:326-327`).
 
 **For us:** build `Dialog.lua` from the three hooks above and a single container parented to the dialog with no Blizzard keys. Use only visual templates, never `EditModeSetting*Template`. Never call Blizzard's dialog methods.
 
+**As built (step 1, `dialog-rows`):** `Dialog.lua` follows this verdict exactly. Below the dialog's buttons sit a divider (Blizzard's own `UI-FriendsFrame-OnlineDivider`) and two rows: **Anchor** ("Screen, top left", "Player Frame, bottom right", or "Default position" for a frame in one of Blizzard's containers) and **Position** ("X 90   Y -45"). Both rows are read-only. `Position.lua` reads `GetPoint(1)` and `GetEffectiveScale()` (each in a `pcall`) and converts with §3's formula. Live `GetPoint` is used rather than `anchorInfo`, so bars Blizzard stacks in their default position show where they really are. The Y sign is WoW's (up is positive). Still to confirm in game: `/console taintLog 1` stays clean after selecting frames, dragging and arrow-key nudges, and an Action Bar dialog still fits on a 1080p screen at UI scale 1.0 with the extra 82 px.
+
 ---
 
 ## 2. Position save path
