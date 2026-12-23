@@ -68,7 +68,7 @@ Write what you find into `docs/DEV.md`, citing files and line numbers.
 | 4. Chat | `chat` | Each chat button can be shown or hidden. Unclamp works only while the buttons are hidden, and showing a button again re-clamps the frame. |
 | 5. Action Bar 1 art | — | Folded into step 3 (DESIGN §7.9). |
 | 6a. Bar art | `bar-art` | Any action bar can show Action Bar 1's border and button backgrounds (DESIGN §7.10), saved per layout, matching Bar 1's look at every Icon Size and orientation. |
-| 6b. Padding 0 | `bar-padding` | Source check first (taint: `buttonPadding` is read by the secure bar layout). Then action bar padding can go down to 0, per layout (DESIGN §7.11). |
+| 6b. Padding 0 | — | Dropped (DESIGN §7.11): it needs writes to fields the secure bar layout reads. |
 | 6. Extended ranges | later | The rest waits for Xpie's inventory (DESIGN §6). |
 
 **Every pull request:** screenshots in game, plus notes on whether a `/reload` or a full restart is needed. Test with **two Edit Mode layouts** to prove per-layout saving.
