@@ -51,8 +51,13 @@ local function ShowTooltip(owner, text, extra)
 	end
 	if extra then
 		local red = RED_FONT_COLOR
-		local add = text and GameTooltip.AddLine or GameTooltip.SetText
-		add(GameTooltip, extra, red and red.r or 1, red and red.g or 0.1, red and red.b or 0.1, true)
+		local r, g, b = red and red.r or 1, red and red.g or 0.1, red and red.b or 0.1
+		-- The two differ: SetText(text, r, g, b, alpha, wrap), AddLine(text, r, g, b, wrap).
+		if text then
+			GameTooltip:AddLine(extra, r, g, b, true)
+		else
+			GameTooltip:SetText(extra, r, g, b, 1, true)
+		end
 	end
 	GameTooltip:Show()
 end

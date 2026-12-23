@@ -761,6 +761,18 @@ do
 	check(Row("Hide Chat Menu Button"):IsShown() and Row("Allow Off Screen"):IsShown(), "on the chat frame: the rows")
 	check(not Row("Show Bar Art"):IsShown(), "and not the bar rows")
 	check(not C.unclampCheck:IsEnabled(), "off screen: not while a button shows")
+	-- Hover: the reason in red, as the tooltip's only line. GameTooltip's SetText takes alpha before wrap
+	-- (the game errors on a boolean alpha; the harness fake doesn't check, so this does).
+	local setText = GameTooltip.SetText
+	local badAlpha
+	GameTooltip.SetText = function(tip, text, r, g, b, alpha, wrap)
+		if alpha ~= nil and type(alpha) ~= "number" then badAlpha = alpha end
+		return setText(tip, text)
+	end
+	local offRow = Row("Allow Off Screen")
+	offRow.scripts.OnEnter(offRow)
+	GameTooltip.SetText = setText
+	check(badAlpha == nil and H.tooltip[1] == "Hide every button above first.", "reason tooltip: right arguments")
 
 	Click("Hide Chat Menu Button", true)
 	check(not ChatFrameMenuButton:IsShown() and XpieUI_EditModeDB.chat.hide.menu, "the menu button hidden, saved")
