@@ -64,8 +64,14 @@ end
 --   shown(frame)     whether the row applies to the selected Edit Mode frame (default: always)
 --   update(row, frame)  refreshes it; frame is nil when nothing is selected
 --   blocked(frame)   why its controls are off right now, for the tooltip (nil if they aren't)
+--   last             stays below every row added after it (a note under a group of rows)
+-- Rows must be added before the dialog is built (when this addon's files load).
 function Dialog:AddRow(spec)
-	self.specs[#self.specs + 1] = spec
+	local at = #self.specs + 1
+	if not spec.last then
+		while at > 1 and self.specs[at - 1].last do at = at - 1 end
+	end
+	table.insert(self.specs, at, spec)
 	if self.frame then
 		self:BuildRow(spec)
 		self:Refresh()
@@ -171,6 +177,23 @@ function Dialog.SetArrowEnabled(button, enabled)
 	button:SetEnabled(enabled)
 	button:SetAlpha(enabled and 1 or DISABLED_ALPHA)
 	button:DesaturateHierarchy(enabled and 0 or 1)
+end
+
+-- A checkbox at the start of the row with the row's label beside it, as Edit Mode's own checkbox rows
+-- are laid out (EditModeTemplates.xml:134-170). onClick(checked).
+function Dialog.AddCheckbox(row, onClick)
+	local box = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+	box:SetSize(32, 32)
+	box:SetPoint("LEFT", -5, 0)
+	row.Label:ClearAllPoints()
+	row.Label:SetPoint("LEFT", box, "RIGHT", 5, 0)
+	row.Label:SetWidth(300)
+	box:SetScript("OnClick", function(self)
+		if CLICK_SOUND then PlaySound(CLICK_SOUND) end
+		onClick(self:GetChecked())
+		Dialog:Refresh()
+	end)
+	return box
 end
 
 -- A button in Blizzard's UIPanelButtonTemplate.

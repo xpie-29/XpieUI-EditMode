@@ -13,4 +13,5 @@ Core.lua
 Position.lua
 Dialog.lua
 Strata.lua
+BarArt.lua
 Options.lua
