@@ -410,7 +410,7 @@ end
 
 -- Step 3: the action bars' strata and level, and the gryphons -----------------------------------
 _G.Enum = _G.Enum or {}
-Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3, ChatFrame = 6 }
+Enum.EditModeSystem = { ActionBar = 0, UnitFrame = 3, ChatFrame = 6, MicroMenu = 15, Bags = 16 }
 Enum.EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 }
 _G.UnitName = function() return "Xpie" end
 _G.GetNormalizedRealmName = function() return "Realm" end
@@ -927,6 +927,83 @@ do
 	check(#X.TimestampChoices() >= 2 and X.TimestampChoices()[1][1] == "none", "timestamps: None first, then formats")
 	X.SetTimestamp(TIMESTAMP_FORMAT_HHMM)
 	check(H.cvars.showTimestamps == "%I:%M " and X.GetTimestamp() == "%I:%M ", "timestamps: the game's setting")
+	dialog:Hide()
+	_G.EditModeManagerFrame = nil
+end
+
+-- Step 4c: hide the Micro Menu and the Bag Bar ------------------------------------------------------
+do
+	NewEditMode()
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end
+	manager.layoutInfo.layouts[4].layoutName = "Renamed"
+	function manager:EnterEditMode() self.editModeActive = true end
+	function manager:ExitEditMode() self.editModeActive = false end
+	Load()
+	local function MakeSystem(name, system)
+		local f = CreateFrame("Frame", name)
+		f.system, f.systemIndex, f.alpha = system, false, 1
+		function f:Show()
+			self.shown = true
+			if self.hooks.OnShow then self.hooks.OnShow(self) end
+		end
+		function f:SetAlpha(a) self.alpha = a end
+		function f:IsProtected() return false end
+		_G[name] = f
+		return f
+	end
+	local micro = MakeSystem("MicroMenuContainer", Enum.EditModeSystem.MicroMenu)
+	local bags = MakeSystem("BagsBar", Enum.EditModeSystem.Bags)
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	H.Event("PLAYER_ENTERING_WORLD")
+	local D, HB = H.EM.Dialog, H.EM.HideBars
+	local function Row(label)
+		for _, row in ipairs(D.rows) do if row.spec.label == label then return row end end
+	end
+	local function Click(label, on)
+		local box = rawget(Row(label), "check")
+		box.checked = on
+		box.scripts.OnClick(box)
+	end
+
+	check(micro:IsShown() and bags:IsShown(), "nothing hidden until asked")
+	manager:EnterEditMode()
+	dialog:AttachToSystemFrame(micro)
+	check(Row("Hide Micro Menu"):IsShown() and not Row("Hide Bag Bar"):IsShown(), "each row on its own frame")
+	Click("Hide Micro Menu", true)
+	check(micro:IsShown() and micro.alpha == HB.FADED, "in Edit Mode: shown faded, so it can be selected")
+	check(XpieUI_EditModeDB.layouts.Renamed[("%d:0"):format(Enum.EditModeSystem.MicroMenu)].hidden, "saved per layout")
+	manager:ExitEditMode()
+	check(not micro:IsShown() and micro.alpha == 1, "Edit Mode closed: hidden")
+	micro:Show() -- Blizzard showing it again (gamepad mode off, for example)
+	check(not micro:IsShown(), "Blizzard showing it: hidden again")
+	check(bags:IsShown(), "the Bag Bar untouched")
+	manager:Switch(5)
+	check(micro:IsShown(), "another layout: shown")
+	manager:Switch(4)
+	check(not micro:IsShown(), "back: hidden")
+	H.Event("PLAYER_ENTERING_WORLD")
+	check(not micro:IsShown(), "after a reload: hidden")
+	manager:EnterEditMode()
+	dialog:AttachToSystemFrame(bags)
+	Click("Hide Bag Bar", true)
+	dialog:AttachToSystemFrame(micro)
+	Click("Hide Micro Menu", false)
+	manager:ExitEditMode()
+	check(micro:IsShown() and micro.alpha == 1 and not bags:IsShown(), "unticked: back; the Bag Bar hidden")
+	-- Protected in combat (if Blizzard ever makes it so): waits.
+	function bags:IsProtected() return true end
+	manager:EnterEditMode()
+	H.combat = true
+	H.Event("PLAYER_REGEN_DISABLED")
+	dialog:AttachToSystemFrame(bags)
+	Click("Hide Bag Bar", false)
+	check(bags.alpha == HB.FADED, "protected, in combat: waits")
+	H.combat = false
+	H.Event("PLAYER_REGEN_ENABLED")
+	check(bags:IsShown() and bags.alpha == 1, "after combat: shown")
+	manager:ExitEditMode()
 	dialog:Hide()
 	_G.EditModeManagerFrame = nil
 end

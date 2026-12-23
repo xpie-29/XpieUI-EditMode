@@ -16,4 +16,5 @@ Strata.lua
 BarArt.lua
 Chat.lua
 ChatExtras.lua
+HideBars.lua
 Options.lua

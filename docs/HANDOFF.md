@@ -69,6 +69,9 @@ Write what you find into `docs/DEV.md`, citing files and line numbers.
 | 5. Action Bar 1 art | — | Folded into step 3 (DESIGN §7.9). |
 | 6a. Bar art | `bar-art` | Any action bar can show Action Bar 1's border and button backgrounds (DESIGN §7.10), saved per layout, matching Bar 1's look at every Icon Size and orientation. |
 | 4b. Chat extras | `chat-extras` | Narrower width (200), class-colored names, timestamps, edit box at the top (DESIGN §7.12). |
+| 4c. Hide micro menu / bag bar | `hide-bars` | DESIGN §7.12b. |
+| 4d. Quest tracker width | `tracker-width` | DESIGN §7.12b. |
+| 4e. Bar mouseover | `bar-mouseover` | DESIGN §7.12b. |
 | 6b. Padding 0 | — | Dropped (DESIGN §7.11): it needs writes to fields the secure bar layout reads. |
 | 6. Extended ranges | later | The rest waits for Xpie's inventory (DESIGN §6). |
 

@@ -18,6 +18,7 @@ local ADDON_NAME, ns = ...
 --   chat.hide[button] = true    a button around the chat panel is hidden (account-wide)
 --   chat.unclamped              the chat frame may sit partly off screen (only while its buttons are hidden)
 --   chat.editBoxTop             every chat window's edit box sits above it (ChatExtras.lua)
+--   layouts[layoutKey][systemKey].hidden = true   the Micro Menu or Bag Bar hidden (HideBars.lua)
 --   layouts[layoutKey]["<chat system>:0"].width   the chat frame narrower than Edit Mode allows (200-249)
 local DEFAULTS = {
 	layouts = {},

@@ -115,6 +115,11 @@ Changed by Xpie, 2026-12-22, before step 3:
     - **Timestamps:** a dropdown mirroring Blizzard's Options > Social > Chat Timestamps (`showTimestamps`): None plus Blizzard's six formats. It changes Blizzard's own setting, so both places agree. No setting of ours.
     - **Edit box at the top:** every chat window's edit box goes above its window instead of below (account-wide). The exact spot is tuned in game once Xpie sees it (it meets the chat tabs).
 
+12b. **Small items after the chat dialog** (Xpie, 2026-12-22). Each one in its own branch and PR.
+    - **Hide Micro Menu / Hide Bag Bar:** a checkbox in each one's own Edit Mode dialog, **per layout**. While Edit Mode is open, a hidden one shows faded, so it can still be selected and unticked. The micro menu still appears on vehicle and pet battle bars, where Blizzard moves it out of its container.
+    - **Quest tracker width:** **200 to 400** (Blizzard's is a fixed 260), per layout, a row in the tracker's dialog. Applied out of combat, because the tracker holds protected quest item buttons. The header art may need tuning at the ends of the range.
+    - **Show on Mouseover for action bars:** **every action bar** (1–8, Stance, Pet, Possess), per layout. The bar fades to an **adjustable opacity** (0–100%) when the mouse isn't over it, and comes back while the mouse is over it, its flyout is open, or a spell is being dragged. Always fully shown in Edit Mode. Bar 1's gryphons and our bar art fade with their bar. It works by transparency only, so it works in combat. A bar Blizzard keeps hidden stays hidden.
+
 ## 8. Next features, from the addon survey (Xpie, 2026-12-22)
 
 A survey of Edit Mode addons on CurseForge (Dec 2026) found four gaps that fit this addon's goal. Each one is credited in `README.md` (Credits). **They're ideas only:** read the other addons to learn the behavior, write our own code, and never copy theirs. If any code is ever reused from an MIT addon, keep its copyright notice with it. LayoutJunkie is "All Rights Reserved", so use nothing from it but the idea.
