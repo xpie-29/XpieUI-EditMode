@@ -14,6 +14,7 @@ Position.lua
 Dialog.lua
 Strata.lua
 BarArt.lua
+BarFade.lua
 Chat.lua
 ChatExtras.lua
 HideBars.lua

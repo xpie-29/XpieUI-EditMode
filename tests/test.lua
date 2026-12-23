@@ -436,7 +436,10 @@ local function MakeBar(index, level)
 	function bar:Layout() end
 	function bar:IsVisible() return self.visible end
 	function bar:GetEffectiveScale() return 0.64 end
-	function bar:GetEffectiveAlpha() return 1 end
+	bar.alpha = 1
+	function bar:SetAlpha(v) self.alpha = v end
+	function bar:GetAlpha() return self.alpha end
+	function bar:GetEffectiveAlpha() return self.alpha end
 	bar.actionButtons = {}
 	local small = index and index >= 11
 	for i = 1, (small and 10 or 12) do
@@ -530,7 +533,7 @@ do
 	dialog:AttachToSystemFrame(bar2)
 	check(Shown(strataRow) and Shown(levelRow) and not Shown(gryphonRow) and not Shown(noteRow),
 		"Action Bar 2: strata and level, no gryphons")
-	check(D.height == small + 3 * 34, "our rows grow by three (with Show Bar Art): " .. tostring(D.height - small))
+	check(D.height == small + 4 * 34, "our rows grow by four (with Show Bar Art, Show on Mouseover): " .. tostring(D.height - small))
 	check(S.strataDropdown.enabled and S.levelBox.enabled, "on in an account layout")
 	check(bar2.sets == 0, "a bar with no setting of ours is never touched")
 
@@ -1006,6 +1009,93 @@ do
 	manager:ExitEditMode()
 	dialog:Hide()
 	_G.EditModeManagerFrame = nil
+end
+
+-- Step 4e: Show on Mouseover for action bars ----------------------------------------------------
+do
+	NewEditMode()
+	for k in pairs(XpieUI_EditModeDB.layouts) do XpieUI_EditModeDB.layouts[k] = nil end
+	manager.layoutInfo.layouts[4].layoutName = "Renamed"
+	function manager:EnterEditMode() self.editModeActive = true end
+	function manager:ExitEditMode() self.editModeActive = false end
+	Load()
+	local over, cursor = nil, nil
+	_G.MouseIsOver = function(f) return f == over end
+	_G.GetCursorInfo = function() return cursor end
+	_G.EditModeManagerFrame = manager
+	dialog = MakeEditModeDialog()
+	H.Event("ADDON_LOADED", "Blizzard_EditMode")
+	H.Event("PLAYER_ENTERING_WORLD")
+	local D, F = H.EM.Dialog, H.EM.BarFade
+	local function Row(label)
+		for _, row in ipairs(D.rows) do if row.spec.label == label then return row end end
+	end
+	local bar = bars[2]
+	local box = F.opacityBox
+	box.SetText = function(self, t) self.text = t end
+	box.GetText = function(self) return self.text end
+
+	check(F.CleanOpacity(-5) == 0 and F.CleanOpacity(140) == 100 and F.CleanOpacity(33.4) == 33 and F.CleanOpacity("x") == nil,
+		"faded opacity: whole percent, 0 to 100")
+	dialog:AttachToSystemFrame(bar)
+	check(Row("Show on Mouseover"):IsShown() and not Row("Faded Opacity"):IsShown(), "the checkbox; opacity once it's on")
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(Row("Faded Opacity"):IsShown(), "on: Faded Opacity shows")
+	check(bar.alpha == 0, "faded straight away (0 by default)")
+	box.text = "40"
+	box.scripts.OnEnterPressed(box)
+	check(bar.alpha == 0.4 and XpieUI_EditModeDB.layouts.Renamed["0:2"].fadedOpacity == 40, "Faded Opacity 40: saved, applied")
+	-- The mouse over it: fades in over FADE_TIME.
+	over = bar
+	F.Step(F.FADE_TIME / 2)
+	check(bar.alpha > 0.4 and bar.alpha < 1, "fading in")
+	F.Step(F.FADE_TIME)
+	check(bar.alpha == 1, "shown while the mouse is over it")
+	over = nil
+	F.Step(F.FADE_TIME)
+	check(math.abs(bar.alpha - 0.4) < 1e-9, "faded again after")
+	cursor = "spell"
+	F.Step(nil)
+	check(bar.alpha == 1, "a spell on the cursor: shown, to place it")
+	cursor = nil
+	F.Step(nil)
+	-- Its flyout open.
+	local button = bar.actionButtons[1]
+	_G.SpellFlyout = { IsShown = function() return true end, GetParent = function() return button end }
+	F.Step(nil)
+	check(bar.alpha == 1, "its flyout open: shown")
+	_G.SpellFlyout = nil
+	F.Step(nil)
+	check(bars[3].alpha == 1, "other bars untouched")
+	-- Edit Mode: fully shown.
+	manager:EnterEditMode()
+	check(bar.alpha == 1, "Edit Mode: shown")
+	manager:ExitEditMode()
+	check(math.abs(bar.alpha - 0.4) < 1e-9, "Edit Mode closed: faded")
+	-- In combat: still works (alpha only).
+	H.combat = true
+	H.Event("PLAYER_REGEN_DISABLED")
+	over = bar
+	F.Step(nil)
+	check(bar.alpha == 1, "in combat too")
+	over = nil
+	H.combat = false
+	H.Event("PLAYER_REGEN_ENABLED")
+	-- Another layout: not on there.
+	manager:Switch(5)
+	check(bar.alpha == 1, "another layout: Blizzard's (full)")
+	manager:Switch(4)
+	check(math.abs(bar.alpha - 0.4) < 1e-9, "back: faded")
+	-- Off: full again, and its opacity cleared with it.
+	dialog:AttachToSystemFrame(bar)
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(bar.alpha == 1 and XpieUI_EditModeDB.layouts.Renamed == nil, "off: shown, nothing left saved")
+	check(not F.ticker:IsShown(), "no bar to watch: the check stops")
+	dialog:Hide()
+	_G.EditModeManagerFrame = nil
+	_G.MouseIsOver, _G.GetCursorInfo = nil, nil
 end
 
 -- XpieUI: Core too old ----------------------------------------------------------------------------

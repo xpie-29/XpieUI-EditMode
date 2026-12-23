@@ -1,0 +1,187 @@
+-- Show on Mouseover for action bars (DESIGN.md §7.12b; build step 4e). Per layout and bar, in the
+-- Strata-style entry: { mouseover = true, fadedOpacity = 0-100 }.
+--
+-- A bar with it faded to its Faded Opacity, and fully shown while the mouse is over it, while its spell
+-- flyout is open, while something is on the cursor to place on a bar, and while Edit Mode is open.
+--
+-- Taint: only SetAlpha on the bar. Alpha isn't one of the calls locked on protected frames in combat, no
+-- Blizzard script runs on it, and Blizzard never sets a bar's own alpha (only parts of its buttons:
+-- Blizzard_ActionBar, grep SetAlpha), so it's ours to set, in combat too. Bar 1's gryphons (EndCaps) are
+-- a child of the bar (MainActionBar.xml:92) and fade with it; our bar art follows (BarArt.SyncAlpha).
+-- A bar Blizzard hides (its Bar Visible setting) stays hidden: we never show or hide bars.
+local _, ns = ...
+local EM = ns.EM
+if not EM then return end -- XpieUI: Core too old (Core.lua)
+local L = EM.L
+local Dialog = EM.Dialog
+local Strata = EM.Strata
+
+local BarFade = {}
+EM.BarFade = BarFade
+
+BarFade.FADE_TIME = 0.2 -- seconds from faded to shown and back
+BarFade.CHECK_EVERY = 0.05
+
+function BarFade.Get(bar)
+	local entry = Strata.Get(bar)
+	if entry and entry.mouseover then
+		return true, (entry.fadedOpacity or 0) / 100
+	end
+	return false
+end
+
+-- Faded Opacity typed in: a whole percent, 0 to 100.
+function BarFade.CleanOpacity(value)
+	value = tonumber(value)
+	if not value then return nil end
+	return math.max(0, math.min(100, math.floor(value + 0.5)))
+end
+
+local function EditModeOpen()
+	local manager = EditModeManagerFrame
+	return manager ~= nil and manager.editModeActive == true
+end
+
+-- Whether this bar's spell flyout is open (SpellFlyout is parented to the button that opened it:
+-- SpellFlyout.lua:278, ActionButtonOverrides.lua:399).
+local function FlyoutOpen(bar)
+	local flyout = SpellFlyout
+	if not flyout or not flyout:IsShown() then return false end
+	local owner = flyout:GetParent()
+	return owner ~= nil and (owner == bar or owner.bar == bar or owner:GetParent() == bar)
+end
+
+-- Something on the cursor that could go on a bar.
+local PLACEABLE = { spell = true, item = true, macro = true, petaction = true, mount = true, flyout = true,
+	battlepet = true, companion = true, equipmentset = true, action = true }
+local function Dragging()
+	local kind = GetCursorInfo and GetCursorInfo()
+	return kind ~= nil and PLACEABLE[kind] == true
+end
+
+-- The alpha this bar wants right now: 1 (shown) or its faded opacity.
+function BarFade.Target(bar)
+	local on, faded = BarFade.Get(bar)
+	if not on then return nil end
+	if EditModeOpen() or Dragging() or FlyoutOpen(bar) or (bar:IsVisible() and MouseIsOver(bar)) then
+		return 1
+	end
+	return faded
+end
+
+-- Bars we've faded: their current alpha, so turning it off puts 1 back (only on those).
+local current = {}
+local watched = {}
+
+local function SetBarAlpha(bar, alpha)
+	current[bar] = alpha
+	bar:SetAlpha(alpha)
+	if EM.BarArt and EM.BarArt.SyncAlpha then EM.BarArt.SyncAlpha(bar) end
+end
+
+-- One step toward each bar's target (elapsed: seconds since the last step; nil jumps straight there).
+function BarFade.Step(elapsed)
+	local any = false
+	for bar in pairs(watched) do
+		local target = BarFade.Target(bar)
+		if target then
+			any = true
+			local now = current[bar] or bar:GetAlpha()
+			if now ~= target then
+				local step = elapsed and (elapsed / BarFade.FADE_TIME) or 1
+				local nextAlpha = now < target and math.min(target, now + step) or math.max(target, now - step)
+				SetBarAlpha(bar, nextAlpha)
+			end
+		else
+			watched[bar] = nil
+			if current[bar] then
+				current[bar] = nil
+				bar:SetAlpha(1)
+				if EM.BarArt and EM.BarArt.SyncAlpha then EM.BarArt.SyncAlpha(bar) end
+			end
+		end
+	end
+	return any
+end
+
+local ticker = CreateFrame("Frame")
+ticker:Hide()
+local sinceCheck = 0
+ticker:SetScript("OnUpdate", function(self, elapsed)
+	sinceCheck = sinceCheck + elapsed
+	if sinceCheck < BarFade.CHECK_EVERY then return end
+	if not BarFade.Step(sinceCheck) then self:Hide() end
+	sinceCheck = 0
+end)
+BarFade.ticker = ticker
+
+-- Which bars to watch, from the active layout; snaps each straight to where it should be.
+function BarFade.ApplyAll()
+	if not EM.db then return end
+	for _, bar in ipairs(Strata.Bars()) do
+		if BarFade.Get(bar) or current[bar] then watched[bar] = true end
+	end
+	BarFade.Step(nil)
+	ticker:SetShown(next(watched) ~= nil)
+end
+
+EM:On("LAYOUT_APPLIED", BarFade.ApplyAll)
+EM:On("ENTERING_WORLD", BarFade.ApplyAll)
+local hookedManager
+EM:On("DIALOG_READY", function()
+	local manager = EditModeManagerFrame
+	if manager and not hookedManager then
+		hookedManager = true
+		hooksecurefunc(manager, "EnterEditMode", BarFade.ApplyAll)
+		hooksecurefunc(manager, "ExitEditMode", BarFade.ApplyAll)
+	end
+	BarFade.ApplyAll()
+end)
+
+-- Rows ---------------------------------------------------------------------------------------------
+
+local function Change(field, value)
+	local frame = Dialog:GetSystemFrame()
+	if frame then
+		Strata.Set(frame, field, value)
+		BarFade.ApplyAll()
+	end
+end
+
+Dialog:AddRow({
+	label = L["Show on Mouseover"],
+	tooltip = L["Faded until the mouse is over the bar."],
+	shown = Strata.IsBar,
+	blocked = function()
+		local _, isPreset = Strata.Active()
+		return isPreset and L["Copy this layout to change these settings."] or nil
+	end,
+	build = function(row)
+		BarFade.checkbox = Dialog.AddCheckbox(row, function(checked)
+			local frame = Dialog:GetSystemFrame()
+			if not frame then return end
+			-- Faded Opacity is kept with it: cleared together.
+			if not checked then Strata.Set(frame, "fadedOpacity", nil) end
+			Change("mouseover", checked and true or nil)
+		end)
+	end,
+	update = function(_, frame)
+		BarFade.checkbox:SetChecked((BarFade.Get(frame)))
+		BarFade.checkbox:SetEnabled(Strata.CanEdit())
+	end,
+})
+
+Dialog:AddRow({
+	label = L["Faded Opacity"],
+	tooltip = L["How visible the bar stays while faded: 0 to 100."],
+	shown = function(frame) return Strata.IsBar(frame) and (BarFade.Get(frame)) end,
+	build = function(row)
+		BarFade.opacityBox = Dialog.AddBox(row, row.Label, nil, function(value)
+			Change("fadedOpacity", BarFade.CleanOpacity(value))
+		end)
+	end,
+	update = function(_, frame)
+		local entry = Strata.Get(frame)
+		Dialog.SetBox(BarFade.opacityBox, entry and entry.fadedOpacity or 0, Strata.CanEdit())
+	end,
+})

@@ -392,6 +392,19 @@ The formula above, using `P`, covers all of these.
 - **Edit Mode open:** a hidden one shows at half alpha so it can be selected. We post-hook `EditModeManagerFrame:EnterEditMode` / `ExitEditMode` (`EditModeManager.lua:98-125`) and read `editModeActive`.
 - **Combat:** if a frame reports `IsProtected()` in combat, the change waits (`XpieUI:RunOutOfCombat`). In game: `/dump MicroMenuContainer:IsProtected(), BagsBar:IsProtected()`.
 
+**As built (step 4e, `bar-mouseover`; DESIGN §7.12b):** `BarFade.lua`. It only calls `SetAlpha` on bars. Alpha isn't restricted on protected frames in combat, and no Blizzard script runs on it. Blizzard never sets a bar's own alpha (in `Blizzard_ActionBar` only button parts get `SetAlpha`), so the value is ours. Gryphons are `MainActionBar.EndCaps`, a child (`Mainline/MainActionBar.xml:92`), and fade with the bar; our bar art follows through `BarArt.SyncAlpha`. A bar is shown fully while:
+- the mouse is over it (`MouseIsOver`);
+- its spell flyout is open (`SpellFlyout` is parented to the opening button: `Shared/SpellFlyout.lua:278`);
+- something placeable is on the cursor (`GetCursorInfo`);
+- Edit Mode is open.
+
+One hidden frame of ours polls every 0.05 s, and only while some bar uses it.
+
+**Step 4d (quest tracker width) is on hold for a taint question (2026-12-22):**
+- **The layout:** `ObjectiveTrackerFrame` and every module are a fixed 260 (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerContainer.xml:50`, `Blizzard_ObjectiveTrackerModule.xml:19, 80`). Modules anchor only on the left (`Blizzard_ObjectiveTrackerContainer.lua:100-108`), so the width has to be set on each of them too. Header art is a fixed-size atlas.
+- **The risk:** the container's `OnSizeChanged` calls `MarkDirty`. That writes `self.dirty` and schedules the whole tracker update with `RunNextFrame` (`Blizzard_SharedXML/MixinUtil.lua:339-352`). If `OnSizeChanged` runs inside our `SetWidth` call, that write and the scheduled update would be ours: tainted. The tracker update positions the protected `QuestObjectiveItemButtonTemplate` buttons (`Blizzard_ObjectiveTrackerShared.lua:29`), the classic quest-item "action blocked" taint.
+- **Unknown:** whether `OnSizeChanged` fires synchronously. Only the game can show it. Xpie decides.
+
 ---
 
 ## 6. Action Bar 1 art (retail)
