@@ -1020,7 +1020,9 @@ do
 	function manager:ExitEditMode() self.editModeActive = false end
 	Load()
 	local over, cursor = nil, nil
-	_G.MouseIsOver = function(f) return f == over end
+	-- 12.x has no global MouseIsOver (it errored in game): only the frame method.
+	_G.MouseIsOver = nil
+	for _, b in pairs(bars) do b.IsMouseOver = function(self) return self == over end end
 	_G.GetCursorInfo = function() return cursor end
 	_G.EditModeManagerFrame = manager
 	dialog = MakeEditModeDialog()
@@ -1095,7 +1097,7 @@ do
 	check(not F.ticker:IsShown(), "no bar to watch: the check stops")
 	dialog:Hide()
 	_G.EditModeManagerFrame = nil
-	_G.MouseIsOver, _G.GetCursorInfo = nil, nil
+	_G.GetCursorInfo = nil
 end
 
 -- XpieUI: Core too old ----------------------------------------------------------------------------

@@ -393,7 +393,7 @@ The formula above, using `P`, covers all of these.
 - **Combat:** if a frame reports `IsProtected()` in combat, the change waits (`XpieUI:RunOutOfCombat`). In game: `/dump MicroMenuContainer:IsProtected(), BagsBar:IsProtected()`.
 
 **As built (step 4e, `bar-mouseover`; DESIGN §7.12b):** `BarFade.lua`. It only calls `SetAlpha` on bars. Alpha isn't restricted on protected frames in combat, and no Blizzard script runs on it. Blizzard never sets a bar's own alpha (in `Blizzard_ActionBar` only button parts get `SetAlpha`), so the value is ours. Gryphons are `MainActionBar.EndCaps`, a child (`Mainline/MainActionBar.xml:92`), and fade with the bar; our bar art follows through `BarArt.SyncAlpha`. A bar is shown fully while:
-- the mouse is over it (`MouseIsOver`);
+- the mouse is over it (`bar:IsMouseOver()`; the global `MouseIsOver` is gone in 12.x, where calling it errored in game);
 - its spell flyout is open (`SpellFlyout` is parented to the opening button: `Shared/SpellFlyout.lua:278`);
 - something placeable is on the cursor (`GetCursorInfo`);
 - Edit Mode is open.

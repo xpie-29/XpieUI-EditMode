@@ -63,7 +63,7 @@ end
 function BarFade.Target(bar)
 	local on, faded = BarFade.Get(bar)
 	if not on then return nil end
-	if EditModeOpen() or Dragging() or FlyoutOpen(bar) or (bar:IsVisible() and MouseIsOver(bar)) then
+	if EditModeOpen() or Dragging() or FlyoutOpen(bar) or (bar:IsVisible() and bar:IsMouseOver()) then
 		return 1
 	end
 	return faded
