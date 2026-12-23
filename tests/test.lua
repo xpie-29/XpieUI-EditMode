@@ -1036,6 +1036,7 @@ do
 	local box = F.opacityBox
 	box.SetText = function(self, t) self.text = t end
 	box.GetText = function(self) return self.text end
+	F.checkbox.SetEnabled = function(self, on) self.enabled = on end
 
 	check(F.CleanOpacity(-5) == 0 and F.CleanOpacity(140) == 100 and F.CleanOpacity(33.4) == 33 and F.CleanOpacity("x") == nil,
 		"faded opacity: whole percent, 0 to 100")
@@ -1101,7 +1102,9 @@ do
 	end
 	local minimap = MakeOther("MinimapCluster", Enum.EditModeSystem.Minimap)
 	local tracker = MakeOther("ObjectiveTrackerFrame", Enum.EditModeSystem.ObjectiveTracker)
-	for _, f in ipairs({ minimap, tracker }) do
+	local micro = MakeOther("MicroMenuContainer", Enum.EditModeSystem.MicroMenu)
+	local bagsBar = MakeOther("BagsBar", Enum.EditModeSystem.Bags)
+	for _, f in ipairs({ minimap, tracker, micro, bagsBar }) do
 		dialog:AttachToSystemFrame(f)
 		check(Row("Show on Mouseover"):IsShown(), f:GetName() .. ": the row")
 		F.checkbox.checked = true
@@ -1119,7 +1122,39 @@ do
 		F.checkbox.scripts.OnClick(F.checkbox)
 		check(f.alpha == 1, f:GetName() .. ": off, shown")
 	end
-	_G.MinimapCluster, _G.ObjectiveTrackerFrame = nil, nil
+
+	-- Hide wins over Show on Mouseover (Micro Menu, Bag Bar, Minimap), and the fade gives way cleanly.
+	for _, f in ipairs({ minimap, micro }) do
+		function f:Show()
+			self.shown = true
+			if self.hooks.OnShow then self.hooks.OnShow(self) end
+		end
+		function f:IsProtected() return false end
+	end
+	local HB = H.EM.HideBars
+	dialog:AttachToSystemFrame(minimap)
+	check(Row("Hide Minimap"):IsShown(), "Hide Minimap: on the minimap's dialog")
+	F.checkbox.checked = true
+	F.checkbox.scripts.OnClick(F.checkbox)
+	box.text = "30"
+	box.scripts.OnEnterPressed(box)
+	check(math.abs(minimap.alpha - 0.3) < 1e-9, "minimap faded to 30%")
+	local hideBox = rawget(Row("Hide Minimap"), "check")
+	hideBox.checked = true
+	hideBox.scripts.OnClick(hideBox)
+	check(not minimap:IsShown(), "Hide Minimap: hidden")
+	check(not F.Get(minimap) and not F.checkbox.enabled, "while hidden: mouseover off and greyed out")
+	manager:EnterEditMode()
+	check(minimap:IsShown() and minimap.alpha == HB.FADED, "Edit Mode: shown at Hide's faded look, not the fade's")
+	manager:ExitEditMode()
+	hideBox.checked = false
+	hideBox.scripts.OnClick(hideBox)
+	F.Step(nil)
+	check(minimap:IsShown() and math.abs(minimap.alpha - 0.3) < 1e-9, "unhidden: back to its mouseover fade")
+	F.checkbox.checked = false
+	F.checkbox.scripts.OnClick(F.checkbox)
+	check(minimap.alpha == 1, "mouseover off: full")
+	_G.MinimapCluster, _G.ObjectiveTrackerFrame, _G.MicroMenuContainer, _G.BagsBar = nil, nil, nil, nil
 
 	-- Off: full again, and its opacity cleared with it.
 	dialog:AttachToSystemFrame(bar)

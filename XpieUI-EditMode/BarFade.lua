@@ -1,4 +1,4 @@
--- Show on Mouseover for action bars, the minimap and the quest tracker (DESIGN.md §7.12b; build step 4e).
+-- Show on Mouseover for action bars, the minimap, the quest tracker, the Micro Menu and the Bag Bar (DESIGN.md §7.12b; build step 4e).
 -- Per layout and frame, in the Strata-style entry: { mouseover = true, fadedOpacity = 0-100 }.
 --
 -- A frame with it faded to its Faded Opacity, and fully shown while the mouse is over it and while Edit
@@ -28,7 +28,14 @@ EM.BarFade = BarFade
 local OTHERS = {
 	{ system = "Minimap", frame = "MinimapCluster" },
 	{ system = "ObjectiveTracker", frame = "ObjectiveTrackerFrame" },
+	{ system = "MicroMenu", frame = "MicroMenuContainer" },
+	{ system = "Bags", frame = "BagsBar" },
 }
+
+-- Hidden (HideBars.lua: Micro Menu, Bag Bar, Minimap) wins over Show on Mouseover.
+local function Hidden(frame)
+	return EM.HideBars ~= nil and EM.HideBars.IsHidden(frame)
+end
 
 local function IsOther(frame)
 	local systems = Enum and Enum.EditModeSystem
@@ -59,7 +66,7 @@ BarFade.CHECK_EVERY = 0.05
 
 function BarFade.Get(bar)
 	local entry = Strata.Get(bar)
-	if entry and entry.mouseover then
+	if entry and entry.mouseover and not Hidden(bar) then
 		return true, (entry.fadedOpacity or 0) / 100
 	end
 	return false
@@ -124,7 +131,8 @@ function BarFade.Step(elapsed)
 		local target = BarFade.Target(bar)
 		if target then
 			any = true
-			local now = current[bar] or bar:GetAlpha()
+			-- The frame's own alpha, not our last value: Hide (HideBars.lua) may have set it since.
+			local now = bar:GetAlpha()
 			if now ~= target then
 				local step = elapsed and (elapsed / BarFade.FADE_TIME) or 1
 				local nextAlpha = now < target and math.min(target, now + step) or math.max(target, now - step)
@@ -190,9 +198,10 @@ Dialog:AddRow({
 	label = L["Show on Mouseover"],
 	tooltip = L["Faded until the mouse is over it."],
 	shown = BarFade.Applies,
-	blocked = function()
+	blocked = function(frame)
 		local _, isPreset = Strata.Active()
-		return isPreset and L["Copy this layout to change these settings."] or nil
+		if isPreset then return L["Copy this layout to change these settings."] end
+		if Hidden(frame) then return L["Not while it's hidden."] end
 	end,
 	build = function(row)
 		BarFade.checkbox = Dialog.AddCheckbox(row, function(checked)
@@ -205,7 +214,7 @@ Dialog:AddRow({
 	end,
 	update = function(_, frame)
 		BarFade.checkbox:SetChecked((BarFade.Get(frame)))
-		BarFade.checkbox:SetEnabled(Strata.CanEdit())
+		BarFade.checkbox:SetEnabled(Strata.CanEdit() and not Hidden(frame))
 	end,
 })
 

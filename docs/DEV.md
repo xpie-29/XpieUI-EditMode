@@ -404,6 +404,7 @@ One hidden frame of ours polls every 0.05 s, and only while some bar uses it.
 - The minimap's system frame is `MinimapCluster` (`Blizzard_Minimap/Mainline/Minimap.xml:3`), and the tracker's is `ObjectiveTrackerFrame` (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTracker.xml:3`).
 - No Blizzard code sets either frame's own alpha. The tracker's Edit Mode Opacity runs `ObjectiveTrackerManager:SetOpacity` → `SetBackgroundAlpha`, which sets only `NineSlice` (`EditModeSystemTemplates.lua:2445-2447`; `Blizzard_ObjectiveTrackerContainer.lua:187-189`).
 - Alpha doesn't change size, so the tracker's `OnSizeChanged` and `MarkDirty` taint path (step 4d) isn't touched. The quest item buttons fade with their parent; only alpha changes, and that's allowed in combat.
+- **Micro Menu and Bag Bar** fade the same way (`MicroMenuContainer`, `BagsBar`; see step 4c). **Hide Minimap** hides `MinimapCluster`. Only the new player tutorial shows or hides it (`Blizzard_NewPlayerExperience/Blizzard_TutorialTutorials.lua:687-709`), and our OnShow hook covers that. Hide wins over mouseover: `BarFade.Get` is false while hidden, and each fade step starts from the frame's own `GetAlpha()`, so Hide's alpha changes never leave the fade stuck.
 - **In game to verify:** whether the minimap's map picture itself fades with `MinimapCluster`'s alpha (part of it is drawn by the engine).
 
 **Step 4d (quest tracker width) is dropped (Xpie, 2026-12-22: too risky). The findings, for the record:**
