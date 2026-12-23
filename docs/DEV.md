@@ -414,6 +414,11 @@ One hidden frame of ours polls every 0.05 s, and only while some bar uses it.
 - **The risk:** the container's `OnSizeChanged` calls `MarkDirty`. That writes `self.dirty` and schedules the whole tracker update with `RunNextFrame` (`Blizzard_SharedXML/MixinUtil.lua:339-352`). If `OnSizeChanged` runs inside our `SetWidth` call, that write and the scheduled update would be ours: tainted. The tracker update positions the protected `QuestObjectiveItemButtonTemplate` buttons (`Blizzard_ObjectiveTrackerShared.lua:29`), the classic quest-item "action blocked" taint.
 - **Unknown:** whether `OnSizeChanged` fires synchronously. Never tested.
 
+**As built (§8.14, `fade-dialog`):** `DialogFade.lua`.
+- **Drag hooks:** a frame's drag starts and ends in `EditModeSystemMixin:OnDragStart` / `OnDragStop`, which call `EditModeManagerFrame:SetSnapPreviewFrame(self)` / `ClearSnapPreviewFrame()`; nothing else calls them (`EditModeSystemTemplates.lua:894-914`; `EditModeManager.lua:1103-1110`; `git grep`). `OnDragStop` also runs when a dragged frame loses its highlight (`EditModeSystemTemplates.lua:840-842`). So we post-hook those two manager methods, plus `ExitEditMode`.
+- **Alpha only:** Blizzard never sets `EditModeSystemSettingsDialog`'s alpha (no `SetAlpha` in `EditModeDialogs.lua`), so we fade it to 0 over 0.15 s and back. We never hide or move it, and our rows fade with it.
+- **The setting:** on the Options page (Xpie, 2026-12-22). Edit Mode's main window has no free room: it's a ResizeLayoutFrame with full-width rows and Save/Revert anchored at its bottom (`EditModeManager.xml:4-10, 79-133, 541-550`).
+
 ---
 
 ## 6. Action Bar 1 art (retail)

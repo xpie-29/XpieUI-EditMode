@@ -17,6 +17,7 @@ local ADDON_NAME, ns = ...
 --     systemKey: Edit Mode's system ID and index ("<system>:<index or 0>"); positions are never stored here.
 --   chat.hide[button] = true    a button around the chat panel is hidden (account-wide)
 --   chat.unclamped              the chat frame may sit partly off screen (only while its buttons are hidden)
+--   fadeDialog                  the settings dialog fades while a frame is dragged (DialogFade.lua)
 --   chat.editBoxTop             every chat window's edit box sits above it (ChatExtras.lua)
 --   layouts[layoutKey][systemKey].mouseover, .fadedOpacity (0-100)   an action bar shown on mouseover (BarFade.lua)
 --   layouts[layoutKey][systemKey].hidden = true   the Micro Menu or Bag Bar hidden (HideBars.lua)
@@ -24,6 +25,7 @@ local ADDON_NAME, ns = ...
 local DEFAULTS = {
 	layouts = {},
 	chat = { hide = {}, unclamped = false, editBoxTop = false },
+	fadeDialog = true,
 }
 local SCHEMA = 1
 -- MIGRATIONS[n] upgrades schema n-1 to n. Bump SCHEMA with each one.
